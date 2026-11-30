@@ -8,7 +8,7 @@ An unofficial Home Assistant integration for Swedish electricity generation, con
 
 Data is provided by the **ENTSO-E Transparency Platform**, optional **Fingrid Open Data**, and **Nord Pool Urgent Market Messages (UMM)**.
 
-**Stable release: v0.1.15** (to be published after final checks). See [releases](https://github.com/JojjeHA/svenska-kraftsystemet/releases).
+**Latest stable release: [v0.1.15](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.15).**
 
 > **Disclaimer:** Independent community project, not affiliated with or endorsed by Svenska kraftnät, Nord Pool, Fingrid, ENTSO-E, Vattenfall, OKG, or Home Assistant. Published data can be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
 
