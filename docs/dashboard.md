@@ -95,7 +95,7 @@ The following stand-alone `custom:button-card` shows a needle-style gauge inspir
 
 Requirements:
 
-- The Fingrid grid-frequency sensor (from **v0.1.12 pre-release**) and an optional Fingrid API key configured under the integration's **Configure** dialog.
+- The Fingrid grid-frequency sensor (included in **v0.1.15 stable**) and an optional Fingrid API key configured under the integration's **Configure** dialog.
 - [button-card](https://github.com/custom-cards/button-card) installed and registered as a Home Assistant dashboard resource.
 - The correct entity ID; on new installations the expected default is `sensor.nordisk_natfrekvens`, but older or customized setups may differ.
 
