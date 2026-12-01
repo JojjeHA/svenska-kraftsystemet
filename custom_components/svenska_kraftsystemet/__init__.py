@@ -86,6 +86,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     nuclear_coordinator = NuclearCoordinator(hass, entry, NordPoolRSSClient(session))
     await nuclear_coordinator.async_restore()
     hass.data.setdefault(DOMAIN + "_nuclear", {})[entry.entry_id] = nuclear_coordinator
+    generation_coordinator = ReactorGenerationCoordinator(hass, session)
+    hass.data.setdefault(DOMAIN + "_reactor_generation", {})[entry.entry_id] = generation_coordinator
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -97,6 +99,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_create_background_task(
         hass, nuclear_coordinator.async_refresh(), "Nord Pool initial refresh"
     )
+    entry.async_create_background_task(
+    hass, generation_coordinator.async_refresh(), "Reactor generation initial refresh"
+    )
     return True
 
 
@@ -105,4 +110,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unloaded:
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
         hass.data.get(DOMAIN + "_nuclear", {}).pop(entry.entry_id, None)
+        hass.data.get(DOMAIN + "_reactor_generation", {}).pop(entry.entry_id, None)
     return unloaded
