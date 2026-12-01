@@ -1,6 +1,8 @@
 # Swedish nuclear reactors – Nord Pool UMM
 
-Introduced in **v0.1.15**. Six reactors, 31 sensors, 30-minute independent polling, no extra Nord Pool API key.
+Introduced in **v0.1.15**. Six reactors, **31 capacity/outage sensors**, 30-minute independent polling, no additional Nord Pool API key.
+
+**New in v0.1.16:** Six **Aktuell produktion** sensors and four measured-production totals are separate from the UMM sensors, supplied by Vattenfall and OKG. See [actual reactor generation](reactor-generation.md). The UMM interpretation documented below is unchanged.
 
 ## Units and installed-capacity reference values
 
@@ -14,23 +16,23 @@ Introduced in **v0.1.15**. Six reactors, 31 sensors, 30-minute independent polli
 | Oskarshamn 3 | 1,450 | OKG |
 | **Total** | **7,061** | Sum of reference capacities |
 
-Sources: [Forsmark production](https://karnkraft.vattenfall.se/forsmark/produktion/), [Ringhals production](https://karnkraft.vattenfall.se/ringhals/produktion), [OKG](https://okg.se/). These are **reference capacities**, not guaranteed instantaneous availability; published capacities and units may change over time. The integration may replace a reference value with a validated, newer Nord Pool report.
+Sources: [Forsmark](https://karnkraft.vattenfall.se/forsmark/produktion/), [Ringhals](https://karnkraft.vattenfall.se/ringhals/), [OKG](https://okg.se/). These are reference capacities rather than instantaneous availability; newer validated UMM values can replace them.
 
-## Sensors
+## UMM sensors
 
-Each reactor device has five sensors:
+Each reactor device has five UMM sensors:
 
-| Sensor name under device | Unit | Meaning |
+| Sensor name | Unit | Meaning |
 |---|---|---|
-| Installed capacity (`Installerad effekt`) | MW | Last validated UMM installed MW, otherwise published reference value |
-| Available capacity (`Tillgänglig effekt`) | MW | Availability stated in a qualifying UMM whose event interval covers now |
-| Unavailable capacity (`Otillgänglig effekt`) | MW | Capacity stated as unavailable in that same qualifying UMM |
-| Availability (`Tillgänglighet`) | % | 100 × reported available MW / installed MW, only when both values exist |
-| Outage status (`Driftstatus`) | text | `Planerat avbrott`, `Oplanerat avbrott`, `Okänd` or `Ofullständigt underlag` |
+| Installerad effekt | MW | Last validated UMM installed capacity; otherwise published reference |
+| Tillgänglig effekt | MW | Available capacity in a qualifying current UMM |
+| Otillgänglig effekt | MW | Unavailable capacity in that same current UMM |
+| Tillgänglighet | % | 100 × reported available / installed, only with both values |
+| Driftstatus | text | `Planerat avbrott`, `Oplanerat avbrott`, `Okänd` or `Ofullständigt underlag` |
 
-The separate **Svensk kärnkraft** device provides **Installerad effekt totalt** (MW), the sum of the six installed-capacity sensors where all six have a reference or validated value. The total does **not** measure production or total available output.
+The **Svensk kärnkraft** device provides UMM **Installerad effekt totalt** (MW). It is not a production reading.
 
-Entity IDs are assigned by Home Assistant and may differ after upgrades or user customizations. Examples after restoring an entity ID from corrected naming:
+Example UMM entity IDs:
 
 - `sensor.forsmark_2_installerad_effekt`
 - `sensor.forsmark_2_tillganglig_effekt`
@@ -39,34 +41,42 @@ Entity IDs are assigned by Home Assistant and may differ after upgrades or user 
 - `sensor.forsmark_2_driftstatus`
 - `sensor.svensk_karnkraft_installerad_effekt_totalt`
 
-Older installations may retain longer IDs such as `sensor.forsmark_2_installerad_effekt_forsmark_2`. No need to delete and recreate entities: names and entity IDs can be adjusted in Home Assistant's entity registry. Internal `unique_id` values remain unchanged.
+Existing installations may retain longer IDs such as `sensor.forsmark_2_installerad_effekt_forsmark_2`. Internal `unique_id` values have not been changed.
 
-## Attributes
+## Measured generation versus UMM
 
-Reactor sensors carry `source`, `measured_generation` (`false`), `note`, `event_start`, `event_end`, `reason`, `remarks`, `message_url`, `message_revision`, `published_utc`, `installed_source_message_id`, `installed_capacity_source`, `feed_truncated`, and `last_fetch_utc` when supported by the latest snapshot. Event timestamps are emitted as UTC-offset ISO timestamps; the optional dashboard converts them into local time.
+The separate **Aktuell produktion** (MW) sensor on each reactor reflects the plant operator's reported power output. It may show **0 MW** even when the UMM available capacity is unknown. The four measured-production totals are not replacements for the UMM installed-capacity total; see [sensor details](reactor-generation.md).
 
-`installed_capacity_source` distinguishes a saved or current Nord Pool UMM capacity from a published utility reference value. An empty `installed_source_message_id` is normal for reference-only values. `last_fetch_utc` is the retrieval time, not the publication time of the outage.
+## UMM attributes
 
-## How UMM data is interpreted
+UMM reactor sensors expose `source`, `measured_generation: false`, `note`, `event_start`, `event_end`, `reason`, `remarks`, `message_url`, `message_revision`, `published_utc`, `installed_source_message_id`, `installed_capacity_source`, `feed_truncated`, `last_fetch_utc` where supported. These timestamps and status messages describe UMM reports, **not** the time of a power measurement.
 
-The integration requests UMM records for Swedish bidding zones SE1–SE4, without filtering market participants. It parses **production unavailability** reports with fuel type `Nuclear` and identifies six known reactors by verified EIC identifiers where available and otherwise normalized reactor names. A moving search window covers events near the current date. The RSS item limit is 500; when the limit is reached the snapshot is flagged as potentially truncated.
+Reference-only installed capacities have no `installed_source_message_id`. The message link refers to the original Nord Pool report.
 
-Only the highest **revision for a given message ID** is considered within the returned RSS snapshot. Outage values require `Active` message status and a current event interval (`start ≤ now < end`). An `Active` message means the publication is active, not that its event necessarily takes place at this moment. Reports with status `Dismissed` do not count as active outages.
+## How UMM is interpreted
 
-Installed capacity is taken directly from `Installed Capacity`, or inferred from *available + unavailable* when both values are present in the same UMM production-unit row. Contradictory values are rejected. Validated published capacity values are persisted across Home Assistant restarts; missing reports do not erase them. Initial reference values are not persisted as evidence of a UMM publication.
+The integration requests UMM records for Swedish bidding zones SE1–SE4, filters for production-unavailability reports with nuclear fuel type and matches six units by verified EIC identifiers where available, otherwise by normalized names.
+
+A moving event-search window and RSS response limit of **500** items apply. When the limit is reached the feed is flagged as potentially truncated. Even fewer than 500 items does not guarantee exhaustive data.
+
+Only the highest revision for a particular message ID in the current RSS snapshot is considered. For outage values, the message must be `Active` and its event interval must cover the present time; an Active publication alone does not establish a currently ongoing outage. `Dismissed` messages do not count as active outages.
+
+Installed capacity is read from `Installed Capacity`, or inferred from available plus unavailable capacity in the same qualified UMM production-unit row. Contradictory values are rejected. Validated UMM capacity is persisted across Home Assistant restarts; initial reference values are not persisted as evidence of a UMM.
 
 ## Important limitations
 
-- **UMM reports are availability disclosures, not actual measured reactor generation.** The integration does not provide individual reactor power output.
-- Lack of an active UMM report means **unknown current availability**, never assumed 100%. A reactor with known installed MW may still show `unknown` availability and `Okänd` status.
-- `unknown` means no current reported value; `unavailable` may indicate coordinator or API failure. During a failed refresh, entities may be unavailable even when installed reference values are known.
-- RSS completeness is **not guaranteed** by `feed_truncated: false`: limits, service-side selection, omitted older events, missed corrections and source outages remain possible.
-- The moving event-search window does **not** constitute a complete future outage calendar or comprehensive historical archive.
-- A reactor can have several overlapping messages; current code chooses the newest eligible published message rather than combining capacities, so complex overlaps need more validation.
-- Cancelled or revised messages and multiple rows within a single UMM require caution; do not use availability to automate electrical loads or make safety decisions.
-- Dates in UMM HTML are interpreted as Swedish local market time. Ambiguous times during daylight-saving changes may require future refinement.
-- Installed-capacity reference values may become outdated. Verify against operator publications when accuracy matters.
+- **UMM reports are capacity/outage disclosures, not measurements of reactor electricity production.**
+- No qualifying UMM means **unknown availability**, not assumed 100%.
+- `unknown` denotes no qualifying reported value; `unavailable` may indicate failed collection.
+- UMM feed completeness is not guaranteed, even if `feed_truncated: false`.
+- Overlapping messages are not aggregated mathematically; the latest eligible publication is selected.
+- The moving search window is neither a complete future outage calendar nor a historical archive.
+- Cancelled/revised messages and rows within a message can require interpretation.
+- Published outage end dates are estimates; ramp-up to normal power may take additional time.
+- UMM timestamps are interpreted in Swedish local market time; daylight-saving transitions can be ambiguous.
+- Installed-capacity reference values can become outdated.
+- Do not use UMM or measured-production values to automate safety-critical switching.
 
 ## Dashboard
 
-The optional [compact blue nuclear dashboard card](nuclear-dashboard.md) shows six units, capacity bars, clearly marked planned/unplanned events, projected outage end dates and clickable Nord Pool message links. It uses `custom:button-card` and is **not required** for the integration's sensors.
+The [optional blue nuclear dashboard](nuclear-dashboard.md) shows measured reactor MW, installed power, source timestamps and Nord Pool UMM outage messages. It requires `custom:button-card` but no new Home Assistant helpers.
