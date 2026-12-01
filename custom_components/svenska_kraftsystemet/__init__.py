@@ -15,6 +15,7 @@ from .const import CONF_API_KEY, DOMAIN, SCAN_INTERVAL
 from .fingrid import FingridAPIError, FingridClient, FrequencyReading
 from .nordpool import NordPoolRSSClient
 from .nuclear import NuclearCoordinator
+from .reactor_generation import ReactorGenerationCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = ["sensor"]
