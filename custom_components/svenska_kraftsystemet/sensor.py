@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from . import FingridFrequencyCoordinator, SwedishGridCoordinator
 from .nuclear import NuclearCoordinator, REACTORS
+from .reactor_generation import ReactorGenerationCoordinator, PLANT_UNITS, UNITS, MAX_MEASUREMENT_AGE
 from .const import DOMAIN, BORDERS, PRODUCTION_TYPES
 from .api import generation_snapshot_complete
 
@@ -345,6 +346,110 @@ class NuclearInstalledTotalSensor(CoordinatorEntity[NuclearCoordinator], SensorE
                 "verified_units": [REACTORS[k] for k in REACTORS if reactors.get(k, {}).get("installed_mw") is not None]}
 
 
+class ReactorActualGenerationSensor(CoordinatorEntity[ReactorGenerationCoordinator], SensorEntity):
+    """Actual generation, distinct from Nord Pool UMM availability."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Aktuell produktion"
+    _attr_native_unit_of_measurement = "MW"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, entry, key):
+        super().__init__(coordinator)
+        self._key = key
+        self._attr_unique_id = f"{entry.entry_id}_measured_generation_{key}"
+        # Attach to the same reactor device as Nord Pool availability sensors.
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{entry.entry_id}_nuclear_{key}")},
+            name=REACTORS[key],
+        )
+
+    def _reading(self):
+        return (self.coordinator.data or {}).get("reactors", {}).get(self._key)
+
+    @property
+    def available(self):
+        reading = self._reading()
+        if not super().available or reading is None:
+            return False
+        age = dt_util.utcnow() - reading.measured_at
+        return timedelta(minutes=-3) <= age <= MAX_MEASUREMENT_AGE
+
+    @property
+    def native_value(self):
+        reading = self._reading()
+        return round(reading.mw, 3) if reading is not None else None
+
+    @property
+    def extra_state_attributes(self):
+        reading = self._reading()
+        if reading is None:
+            return {"measured_generation": True, "source": None}
+        return {
+            "source": reading.source,
+            "source_url": reading.url,
+            "measured_generation": True,
+            "measurement_time_utc": reading.measured_at.isoformat(),
+            "published_at_utc": reading.received_at.isoformat() if reading.received_at else None,
+            "percent_of_source_reference": reading.percent,
+        }
+
+
+class ReactorProductionTotalSensor(CoordinatorEntity[ReactorGenerationCoordinator], SensorEntity):
+    """Sum only when every required reactor has fresh measured data."""
+
+    _attr_native_unit_of_measurement = "MW"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+    _attr_has_entity_name = False
+
+    def __init__(self, coordinator, entry, key, label, reactors):
+        super().__init__(coordinator)
+        self._reactors = tuple(reactors)
+        self._attr_name = label
+        self._attr_unique_id = f"{entry.entry_id}_measured_generation_total_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{entry.entry_id}_nuclear_total")},
+            name="Svensk kärnkraft",
+        )
+
+    def _readings(self):
+        data = (self.coordinator.data or {}).get("reactors", {})
+        readings = [data.get(key) for key in self._reactors]
+        if any(reading is None for reading in readings):
+            return None
+        now = dt_util.utcnow()
+        if any(not timedelta(minutes=-3) <= now - reading.measured_at <= MAX_MEASUREMENT_AGE
+               for reading in readings):
+            return None
+        return readings
+
+    @property
+    def native_value(self):
+        readings = self._readings()
+        return round(sum(r.mw for r in readings), 3) if readings is not None else None
+
+    @property
+    def available(self):
+        return super().available and self._readings() is not None
+
+    @property
+    def extra_state_attributes(self):
+        readings = self._readings()
+        return {
+            "measured_generation": True,
+            "source": "Vattenfall + OKG" if len(self._reactors) == 6 else
+                      ("OKG" if self._reactors == ("oskarshamn_3",) else "Vattenfall"),
+            "complete": readings is not None,
+            "included_reactors": list(self._reactors),
+            "oldest_measurement_time_utc": min(r.measured_at for r in readings).isoformat()
+                if readings else None,
+        }
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
     sensors = []
@@ -440,6 +545,20 @@ async def async_setup_entry(hass, entry, async_add_entities):
             ):
                 sensors.append(NuclearReactorSensor(nuclear_coordinator, entry, reactor, label, field))
         sensors.append(NuclearInstalledTotalSensor(nuclear_coordinator, entry))
+
+    generation_coordinator = hass.data.get(DOMAIN + "_reactor_generation", {}).get(entry.entry_id)
+    if generation_coordinator is not None:
+        for reactor in REACTORS:
+            sensors.append(ReactorActualGenerationSensor(generation_coordinator, entry, reactor))
+        for plant, units in PLANT_UNITS.items():
+            sensors.append(ReactorProductionTotalSensor(
+                generation_coordinator, entry, plant.lower(),
+                f"{plant} aktuell produktion totalt", (UNITS[u] for u in units),
+            ))
+        sensors.append(ReactorProductionTotalSensor(
+            generation_coordinator, entry, "sweden",
+            "Svensk kärnkraft aktuell produktion totalt", REACTORS,
+        ))
 
     async_add_entities(sensors)
 
