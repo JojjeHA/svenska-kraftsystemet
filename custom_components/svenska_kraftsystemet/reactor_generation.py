@@ -25,6 +25,17 @@ FUTURE_TOLERANCE = timedelta(minutes=3)
 REQUEST_TIMEOUT = ClientTimeout(total=15)
 LOCAL_TZ = ZoneInfo("Europe/Stockholm")
 
+# A browser-style User-Agent resolved HTTP 403 for both Vattenfall pages
+# in a standalone curl test. This is still experimental in Home Assistant.
+VATTENFALL_HEADERS = {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/158.0.0.0 Safari/537.36"
+    ),
+}
+
 URLS = {
     "Forsmark": "https://karnkraft.vattenfall.se/forsmark/produktion/",
     "Ringhals": "https://karnkraft.vattenfall.se/ringhals/",
@@ -184,7 +195,12 @@ class ReactorGenerationCoordinator(DataUpdateCoordinator[dict]):
 
     async def _load_plant(self, plant: str) -> dict[str, GenerationReading]:
         url = URLS[plant]
-        async with self._session.get(url, timeout=REQUEST_TIMEOUT, headers={"Accept": "text/html, application/json"}) as response:
+        headers = (
+            {"Accept": "application/json"}
+            if plant == "Oskarshamn"
+            else VATTENFALL_HEADERS
+        )
+        async with self._session.get(url, timeout=REQUEST_TIMEOUT, headers=headers) as response:
             response.raise_for_status()
             if plant == "Oskarshamn":
                 return parse_okg(await response.json(content_type=None))
