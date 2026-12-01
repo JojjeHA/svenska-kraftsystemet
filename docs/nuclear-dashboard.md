@@ -1,12 +1,12 @@
-# Compact blue nuclear dashboard (optional)
+# Nuclear dashboard – measured reactor generation
 
-This `custom:button-card` dashboard example was visually tested in Home Assistant with the v0.1.15 nuclear sensors. The Nord Pool message links were subsequently corrected and verified to open from the card. This is an **optional presentation layer**, not a separate data source.
+This optional Home Assistant `custom:button-card` displays **actual generation** for six Swedish reactors, with capacity and outage context from Nord Pool UMM. Introduced with v0.1.16.
 
-Install [button-card](https://github.com/custom-cards/button-card) via HACS and ensure it is registered as a dashboard resource. In a dashboard, add a **Manual** card, then paste the full YAML below.
+Requirements: install [`custom:button-card`](https://github.com/custom-cards/button-card) as a dashboard resource; install Svenska kraftsystemet v0.1.16 or newer. No extra template sensors or helpers are required. Entity IDs can differ if renamed by Home Assistant; adjust the YAML accordingly.
 
-The card uses the normal short entity IDs and attempts fallback lookup using the older double-name ID convention for reactor readings. The nuclear total sensor ID should be checked in **Developer tools → States**; customized IDs may need changes. The colored indications use orange for planned outages, red for unplanned outages, grey for unknown data; absence of an outage message does **not** prove normal production.
+The main MW figures come from Vattenfall (Forsmark 1–3 and Ringhals 3–4) and OKG (Oskarshamn 3). Capacity and UMM status remain separate measurements; a missing UMM does not imply 100% availability. The card treats **0 MW** as a measured zero, and **unknown/unavailable** as missing, never as zero. The national total is shown only when all six production readings are present.
 
-The source reports **availability, not actual reactor generation**. Installed reference capacity may be shown even if available capacity is unknown. Outage end dates are estimates from UMM publishers. Links to Nord Pool messages open in a new browser tab or window where the client allows it.
+Paste the entire YAML below into a Home Assistant Manual card:
 
 ```yaml
 type: custom:button-card
@@ -25,9 +25,9 @@ styles:
     - pointer-events: auto
     - border-radius: 22px
     - overflow: hidden
-    - background: "linear-gradient(140deg, #bddcf8 0%, #89b5ee 55%, #729be8 100%)"
-    - border: "1px solid rgba(255,255,255,0.36)"
-    - box-shadow: "0 8px 28px rgba(24,63,125,0.16)"
+    - background: 'linear-gradient(140deg, #bddcf8 0%, #89b5ee 55%, #729be8 100%)'
+    - border: 1px solid rgba(255,255,255,0.36)
+    - box-shadow: 0 8px 28px rgba(24,63,125,0.16)
   grid:
     - grid-template-areas: '"main"'
     - grid-template-columns: 1fr
@@ -69,46 +69,57 @@ custom_fields:
       const totalEntity = states['sensor.svensk_karnkraft_installerad_effekt_totalt']
         || states['sensor.svensk_karnkraft_karnkraft_installerad_effekt_totalt'];
       const total = number(totalEntity?.state);
+      // Measured generation is independent of the Nord Pool UMM capacity feed.
+      // Zero MW is a real reading; unknown/unavailable must never become zero.
+      const generation = reactors.map(r => number(read(r.slug, 'aktuell_produktion')));
+      const allMeasured = generation.every(v => v !== null);
+      const generationTotal = allMeasured ? generation.reduce((a,b) => a+b, 0) : null;
+      const generationPct = generationTotal !== null && total !== null && total > 0
+        ? 100 * generationTotal / total : null;
       const cards = reactors.map(r => {
         const installed = number(read(r.slug, 'installerad_effekt'));
         const available = number(read(r.slug, 'tillganglig_effekt'));
         const unavailable = number(read(r.slug, 'otillganglig_effekt'));
         const reportedPct = number(read(r.slug, 'tillganglighet'));
-        const percent = reportedPct !== null ? reportedPct : (installed && available !== null ? 100 * available / installed : null);
+        const actualEntity = getEntity(r.slug, 'aktuell_produktion');
+        const actual = number(actualEntity?.state);
+        const measuredAt = actual === null ? '' : localTime(actualEntity?.attributes?.measurement_time_utc);
+        const actualSource = actual === null ? '' : actualEntity?.attributes?.source || '';
+        const actualPct = actual !== null && installed !== null && installed > 0
+          ? 100 * actual / installed : null;
+        const fill = actualPct === null ? 0 : Math.max(0, Math.min(100, actualPct));
         const statusEntity = getEntity(r.slug, 'driftstatus');
         const status = statusEntity?.state || '';
         const attrs = statusEntity?.attributes || {};
         const isOutage = status.toLowerCase().includes('avbrott');
-        const unknown = available === null || percent === null;
-        // Status colors indicate outage TYPE, not production or an inferred reactor state.
-        // Unknown availability stays gray unless a published outage is known.
         const planned = status.toLowerCase().includes('planerat avbrott') && !status.toLowerCase().includes('oplanerat');
         const unplanned = status.toLowerCase().includes('oplanerat avbrott');
-        const severity = unplanned ? 'unplanned' : planned ? 'planned' : unknown ? 'unknown' : 'reported';
+        // UMM colours describe the type of published outage, not observed output.
+        const capacityUnknown = available === null || reportedPct === null;
+        const severity = unplanned ? 'unplanned' : planned ? 'planned' : capacityUnknown ? 'unknown' : 'reported';
         const color = severity === 'unplanned' ? '#c62842'
           : severity === 'planned' ? '#b66b07'
           : severity === 'reported' ? '#16805e' : '#607897';
-        const stateLabel = isOutage ? status : unknown ? 'Ingen aktuell kapacitetsuppgift' : 'Rapporterad tillgänglighet';
-        const fill = unknown ? 0 : Math.max(0, Math.min(100, percent));
+        const stateLabel = isOutage ? status : capacityUnknown ? 'Ingen aktuell kapacitetsuppgift' : 'Rapporterad tillgänglighet';
         const ends = isOutage ? localTime(attrs.event_end) : '';
         const reason = isOutage ? (attrs.reason || '') : '';
         const link = isOutage && typeof attrs.message_url === 'string' && attrs.message_url.startsWith('https://umm.nordpoolgroup.com/') ? attrs.message_url : '';
         const statusClass = isOutage ? ' np-outage' : '';
-        const main = isOutage ? `
-          <div class="np-reading"><strong>${fmt(available)}</strong><span>MW tillgängligt</span><em>${percent === null ? '—' : percent.toLocaleString('sv-SE', {maximumFractionDigits:1}) + ' %'}</em></div>
-          <div class="np-bar"><div style="width:${fill}%;background:${color}"></div></div>
-          <div class="np-minor">Otillgänglig effekt <strong>${fmt(unavailable)} MW</strong></div>
-          <div class="np-info">${safe(reason || 'Driftmeddelande publicerat')}
+        const production = `<div class="np-reading"><strong>${fmt(actual)}</strong><span>MW faktisk produktion</span><em>${actualPct === null ? '—' : actualPct.toLocaleString('sv-SE', {maximumFractionDigits:1}) + ' %'}</em></div>
+          <div class="np-bar"><div style="width:${fill}%;background:${actual === null ? '#607897' : '#2874b9'}"></div></div>
+          <div class="np-smallnote">${actual === null ? 'Produktionsvärde saknas' : safe(actualSource) + (measuredAt ? ' · Mätt ' + safe(measuredAt) : '')}</div>`;
+        const capacity = `<div class="np-quiet"><span>Tillgänglig effekt (UMM)</span><strong>${fmt(available)} MW</strong></div>
+          ${isOutage ? `<div class="np-minor">Otillgänglig effekt <strong>${fmt(unavailable)} MW</strong></div>` : ''}`;
+        const outage = isOutage ? `<div class="np-info">${safe(reason || 'Driftmeddelande publicerat')}
             ${ends ? `<div class="np-end">Beräknat slut: ${safe(ends)}</div>` : ''}
             ${link ? `<a class="np-link" href="${safe(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()">Öppna Nord Pool-meddelande ↗</a>` : ''}
-          </div>` : `
-          <div class="np-quiet"><span>Tillgänglig effekt</span><strong>${fmt(available)} MW</strong></div>
-          ${!unknown ? `<div class="np-bar"><div style="width:${fill}%;background:${color}"></div></div>` : ''}
-          <div class="np-smallnote">${unknown ? 'Inget aktuellt UMM – driftstatus okänd' : 'Kapacitet enligt Nord Pool UMM'}</div>`;
+          </div>` : '';
         return `<div class="np-reactor${statusClass}" style="--np-accent:${color}">
           <div class="np-top"><span class="np-name">${safe(r.name)}</span><span class="np-dot" style="background:${color}"></span></div>
           <div class="np-subline"><span style="color:${color}">${safe(stateLabel)}</span><strong>${fmt(installed)} MW installerat</strong></div>
-          ${main}
+          ${production}
+          ${capacity}
+          ${outage}
         </div>`;
       });
       const section = (title, start, end) => `<div class="np-section"><div class="np-section-title">${title}</div><div class="np-cards">${cards.slice(start,end).join('')}</div></div>`;
@@ -133,11 +144,11 @@ custom_fields:
           .np-dot{min-width:9px;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 3px #254c7718}
           .np-subline{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-top:5px;font-size:10px;font-weight:650;flex-wrap:wrap}
           .np-subline strong{color:#294b75;font-size:10px;font-weight:700}
-          .np-quiet{display:flex;justify-content:space-between;gap:10px;margin-top:12px;font-size:11px;color:#486484;align-items:center}
+          .np-quiet{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-size:11px;color:#486484;align-items:center}
           .np-quiet strong{font-size:14px;color:#19375d}
           .np-smallnote{font-size:10px;color:#587293;margin-top:8px}
           .np-reading{display:flex;align-items:baseline;gap:6px;margin-top:13px;flex-wrap:wrap}
-          .np-reading strong{font-size:24px;font-weight:800;line-height:1.05;color:#19375d}
+          .np-reading strong{font-size:27px;font-weight:800;line-height:1.05;color:#19375d}
           .np-reading span{font-size:10px;color:#526b8a}
           .np-reading em{font-size:11px;font-weight:750;font-style:normal;color:var(--np-accent);margin-left:auto}
           .np-bar{height:6px;background:#b7cbe5;border-radius:99px;overflow:hidden;margin:10px 0}
@@ -150,13 +161,17 @@ custom_fields:
           .np-foot{font-size:10px;line-height:1.5;color:#365982;border-top:1px solid #ffffff91;padding-top:10px;margin-top:15px}
           @media(max-width:480px){.np-wrap{padding:13px}.np-heading{font-size:21px}.np-total strong{font-size:29px}}
         </style>
-        <div class="np-header"><div><div class="np-kicker">Svenska kraftsystemet</div><div class="np-heading">Svensk kärnkraft ⚡</div></div><div class="np-source">Nord Pool UMM</div></div>
-        <div class="np-total"><strong>${fmt(total)} MW</strong><span>installerad effekt totalt</span></div>
-        <div class="np-sub">Sex reaktorer · rapporterad kapacitet och driftinformation</div>
+        <div class="np-header"><div><div class="np-kicker">Svenska kraftsystemet</div><div class="np-heading">Svensk kärnkraft ⚡</div></div><div class="np-source">Vattenfall · OKG · Nord Pool UMM</div></div>
+        <div class="np-total"><strong>${fmt(generationTotal)} MW</strong><span>faktisk produktion totalt</span></div>
+        <div class="np-sub">${generationPct === null ? "Samtliga sex produktionsvärden krävs för totalsumman" : generationPct.toLocaleString("sv-SE", {maximumFractionDigits:1}) + " % av " + fmt(total) + " MW installerad effekt"}</div>
+        <div class="np-sub">Sex reaktorer · uppmätt produktion och rapporterad driftinformation</div>
         ${section('Forsmark',0,3)}
         ${section('Ringhals',3,5)}
         ${section('Oskarshamn',5,6)}
-        <div class="np-foot">Tillgänglighet är rapporterad kapacitet, inte faktisk elproduktion. Saknat UMM innebär okänd tillgänglighet. Tider visas i svensk tid.</div>
+        <div class="np-foot">Faktisk produktion kommer från Vattenfall och OKG. Installerad och tillgänglig effekt samt driftmeddelanden kommer från Nord Pool UMM. Saknad mätning visas som — (0 MW visas som 0). Tider visas i svensk tid.</div>
       </div>`;
     ]]]
 ```
+
+
+Vattenfall/OKG provide publicly published, possibly delayed data; values must not be used for safety-critical decisions. Production is polled every 5 minutes. Each reactor measurement must meet the integration's freshness check (30-minute maximum age). If a source fails, the affected reactors become unavailable. Nord Pool UMM is polled separately every 30 minutes.

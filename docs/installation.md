@@ -3,16 +3,16 @@
 ## Requirements
 
 - Home Assistant **2026.11.0** or later and internet access
-- ENTSO-E Transparency Platform account and REST API token (required)
+- ENTSO-E Transparency Platform account and REST API token (**required**)
 - Optional Fingrid Open Data API key for Nordic grid frequency
-- Optional HACS custom integration installation
+- Optional HACS installation
 - Optional dashboard cards: [Bar Card](https://github.com/vogon1/bar-card) and [button-card](https://github.com/custom-cards/button-card)
 
-Nord Pool UMM nuclear monitoring does **not** require an additional API key.
+Nord Pool UMM **and** measured nuclear reactor production from Vattenfall/OKG require **no additional API key**.
 
 ## ENTSO-E API token
 
-Register on the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/), verify the account, request REST API access according to its current instructions, and generate a security token after approval. Keep this token secret; **never share it in issues, screenshots, messages or logs**.
+Register on the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/), verify the account, request REST API access according to its current instructions and generate a security token after approval. Keep this token secret; **never share it in issues, screenshots, messages or logs**.
 
 ## Install via HACS
 
@@ -20,31 +20,37 @@ Register on the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/)
 2. Download **Svenska kraftsystemet** and restart Home Assistant.
 3. Open **Settings → Devices & services → Add integration**.
 4. Select **Svenska kraftsystemet**, enter the ENTSO-E token and finish setup.
-5. The integration creates the **Sveriges elsystem** device and its ENTSO-E entities. Initial API collection runs in the background, so values may be temporarily unavailable.
+5. The integration creates the **Sveriges elsystem** device and ENTSO-E entities. Initial API collection runs in the background.
 
-### Upgrading from a previous beta
+### Upgrade to v0.1.16
 
-Install the latest released version using HACS and restart Home Assistant. Existing entities retain their `unique_id`, registered entity IDs and history where Home Assistant can preserve them. Do **not** delete nuclear reactor entities merely to correct their names. Earlier betas sometimes generated repeated names such as `sensor.forsmark_2_installerad_effekt_forsmark_2`; after the corrected names are installed, use Home Assistant's entity settings to restore or manually edit the entity ID if desired, and update any manually written YAML references.
+Install the released **v0.1.16** through HACS and restart Home Assistant. Existing sensors retain their internal `unique_id` and registered entity IDs where Home Assistant preserves them.
+
+The update adds measured-production readings for six reactors and four totals without replacing the 31 pre-existing UMM sensors. Initial source polling occurs in the background. If source access is denied, only the affected measured-production sensors and their dependent totals become unavailable.
+
+Do **not** delete nuclear entities to correct their names. Older betas may retain longer entity IDs such as `sensor.forsmark_2_installerad_effekt_forsmark_2`; use entity settings to change them if desired, and update manual dashboard YAML references.
 
 ## Fingrid frequency – optional
 
-1. Get a key from [Fingrid Open Data](https://data.fingrid.fi/) using Fingrid's current instructions.
+1. Obtain a key from [Fingrid Open Data](https://data.fingrid.fi/).
 2. Open **Settings → Devices & services → Svenska kraftsystemet → Configure**.
 3. Enter the optional Fingrid API key.
-4. The integration reloads and creates **Nordisk nätfrekvens**; find it under its device or **Developer tools → States**.
+4. The integration reloads and creates **Nordisk nätfrekvens**.
 
-A blank password field on returning to the dialog retains the previously stored key. In the current options flow, submitting an empty field does not clear a saved Fingrid key. Frequency is polled every 60 seconds from dataset 177; stale readings (older than five minutes) or failed updates cause the frequency sensor to become unavailable. Fingrid failures do not stop ENTSO-E or Nord Pool collection.
+A blank password field when reopening the dialog retains a saved key; submitting an empty field does not clear it in the current options flow. Frequency is polled every 60 seconds from dataset 177. Failures do not stop ENTSO-E or nuclear updates.
 
-## Nord Pool nuclear monitoring – included automatically
+## Nord Pool UMM and nuclear generation – automatic
 
-With v0.1.15, **six nuclear devices** and a **Svensk kärnkraft** total device are added automatically, with 31 sensors altogether. There is no Nord Pool setup dialog, key, or helper to create. The client refreshes the UMM feed every 30 minutes, separately from ENTSO-E and Fingrid. Sensors can initially show `unknown` while the first fetch completes. Installed-capacity reference values are available even where no qualifying active UMM exists.
+Since v0.1.15, six reactor devices and a **Svensk kärnkraft** total device are automatically created with 31 Nord Pool UMM sensors. UMM polling is independent every **30 minutes**. Reported availability may be `unknown` even when installed capacity is known.
 
-See [nuclear sensor details](nuclear.md) and the [optional compact nuclear dashboard](nuclear-dashboard.md).
+Since v0.1.16, each reactor device also gets **Aktuell produktion** (MW); four additional total-production sensors are registered on **Svensk kärnkraft**. These read Vattenfall and OKG every **5 minutes**, separately from UMM. A measured zero is distinct from missing data.
+
+See [UMM details](nuclear.md), [measured production details](reactor-generation.md) and the [optional nuclear dashboard](nuclear-dashboard.md).
 
 ## Manual installation
 
-Copy the directory `custom_components/svenska_kraftsystemet` into `/config/custom_components/svenska_kraftsystemet`, restart Home Assistant, and configure the integration under **Settings → Devices & services**. Keep the whole directory and all its modules together.
+Copy the directory `custom_components/svenska_kraftsystemet` into `/config/custom_components/svenska_kraftsystemet`, restart Home Assistant and configure the integration under **Settings → Devices & services**. Keep all modules together.
 
 ## Optional sensors
 
-Some production-type and individual interconnector sensors are disabled by default. Under **Settings → Devices & services**, select the integration and **Sveriges elsystem**, show disabled entities, then enable the ones needed. Existing preferences normally remain unchanged after an upgrade.
+Some production-type and individual interconnector sensors are disabled by default. Under **Settings → Devices & services**, select the integration and **Sveriges elsystem**, show disabled entities, then enable the desired ones.

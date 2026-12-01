@@ -1,35 +1,55 @@
 # Version history
 
-Release history for Svenska kraftsystemet. The v0.1.15 stable release should be published **only after validating the final installed package**.
+### v0.1.16 – Stable: actual reactor generation
 
-### v0.1.15 – Planned stable release: nuclear availability and Nordic frequency
+- Add six actual reactor-production sensors (MW): Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3.
+- Add four aggregate actual-production sensors: Forsmark, Ringhals, Oskarshamn and all six Swedish reactors.
+- Poll Vattenfall and OKG independently of ENTSO-E, Nord Pool UMM and Fingrid every five minutes.
+- Validate source measurement times; reject readings older than 30 minutes or more than 3 minutes in the future.
+- Distinguish measured 0 MW from unavailable data; only report plant/national totals when all constituent readings are valid.
+- Include source URL, source name and measurement time as sensor attributes.
+- Use browser-compatible request headers for Vattenfall to address 403 errors observed in beta.1.
+- Update the optional blue nuclear dashboard to prioritize actual measured MW, while retaining Nord Pool UMM outage and capacity context.
+- Keep existing ENTSO-E, Fingrid and Nord Pool entity unique IDs unchanged.
+- **Limitations:** published Vattenfall/OKG website data can change structure, lag or become inaccessible; a successful beta test does not guarantee continued availability.
+
+### v0.1.16-beta.2 – Vattenfall HTTP compatibility testing
+
+- Adjust Vattenfall request headers after 403 Forbidden errors in beta.1.
+- Verify that all six measured reactor readings appear in a Home Assistant test installation.
+
+### v0.1.16-beta.1 – Initial measured-generation testing
+
+- Add the independent reactor-generation coordinator, source parsers and ten sensors.
+- Initial live test showed OKG worked while Vattenfall denied requests with HTTP 403.
+
+### v0.1.15 – Stable: nuclear availability and Nordic frequency
 
 - Introduce Nord Pool Urgent Market Message (UMM) retrieval for Swedish nuclear reactors with an independent 30-minute coordinator; no separate Nord Pool API key.
-- Add five sensors per reactor (installed/available/unavailable MW, availability %, planned/unplanned outage status) for Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3, plus one national installed-capacity total: 31 new sensors.
-- Add operator-published installed-capacity reference values for six reactors; use validated Nord Pool values in preference, and persist sourced installed capacity across restarts.
-- Include outage period, reason, remarks, revision, report source and clickable Nord Pool message URL as sensor attributes.
-- Distinguish missing capacity (`unknown`) from failed coordinator updates (`unavailable`); do not infer full availability in the absence of a UMM.
-- Correct nuclear entity naming without changing existing unique IDs; existing entity IDs may need optional manual restoration.
-- Include the Fingrid Nordic-frequency functionality from the v0.1.12 development series and earlier ENTSO-E reliability work.
-- Update installation, sensor, data-quality and dashboard documentation; add a complete compact blue nuclear `button-card` example.
-- **Not included:** actual measured generation per individual reactor, verified full national installed power capacity by production type, or complete UMM historical coverage.
+- Add five sensors per reactor (installed/available/unavailable MW, availability %, planned/unplanned outage status) for Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3, plus national installed-capacity total: 31 new sensors.
+- Add operator-published installed-capacity references; prefer validated UMM values and persist sourced capacity across restarts.
+- Include outage period, reason, remarks, revision, source and clickable message URL.
+- Distinguish missing capacity (`unknown`) from failed coordinator updates (`unavailable`); never infer 100% availability without a qualifying UMM.
+- Correct nuclear entity naming while preserving unique IDs.
+- Include earlier Fingrid Nordic-frequency functionality and ENTSO-E reliability work.
+- Update documentation and add the original blue nuclear UMM dashboard.
 
 ### v0.1.15-beta.1 through beta.4 – Development testing
 
 - Initial Nord Pool nuclear coordinator, sensor devices and 31 entities.
-- Add installed-capacity reference fallback values and capacity source information.
+- Add installed-capacity reference fallbacks and source information.
 - Fix repeated reactor names; distinguish unknown values from unavailable data.
 
 ### v0.1.14 – Previous stable release
 
-- Prior stable ENTSO-E and Fingrid-related improvements, preceding the Nord Pool nuclear work.
+- Earlier ENTSO-E and Fingrid improvements, preceding Nord Pool nuclear work.
 
 ### v0.1.12 – Pre-release (Nordic grid frequency)
 
-- Add optional Fingrid Open Data API-key configuration using Home Assistant's Configure / Options Flow.
-- Add frequency retrieval from Fingrid dataset 177, with independent 60-second polling coordinator.
-- Add Nordisk nätfrekvens (Hz), measurement and publication timestamps, and stale-data checks.
-- Preserve ENTSO-E unique IDs; include optional `custom:button-card` SVG frequency dashboard.
+- Add optional Fingrid key configuration using Configure / Options Flow.
+- Add frequency retrieval from Fingrid dataset 177 in an independent 60-second coordinator.
+- Add Nordisk nätfrekvens (Hz), measurement/publication timestamps and stale-data checks.
+- Preserve ENTSO-E unique IDs; include optional SVG gauge dashboard.
 
 ### v0.1.11 – Stable release
 
