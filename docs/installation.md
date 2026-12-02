@@ -30,7 +30,7 @@ The update adds measured-production readings for six reactors and four totals wi
 
 Do **not** delete nuclear entities to correct their names. Older betas may retain longer entity IDs such as `sensor.forsmark_2_installerad_effekt_forsmark_2`; use entity settings to change them if desired, and update manual dashboard YAML references.
 
-### Experimental strategic reserve – v0.1.17-beta.1
+### Experimental strategic reserve – v0.1.17
 
 This pre-release adds a separate Karlshamn G2 UMM coordinator and three sensors: **Driftstatus**, **Kontrakterad effekt** and **Senaste G2-UMM**. Its independent Nord Pool UMM requests run every five minutes and do not replace nuclear monitoring. No additional key is required.
 
