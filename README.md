@@ -25,7 +25,7 @@ Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data
 - Measured reactor output from **Vattenfall** (Forsmark and Ringhals) and **OKG** (Oskarshamn), polled separately every **5 minutes** with measurement timestamps and source information
 - Stale readings rejected; incomplete totals are unavailable. An actual reading of **0 MW is preserved as zero**
 - Separate coordinators mean a plant-source failure does not prevent ENTSO-E, Fingrid or UMM data collection
-- **Experimental in v0.1.17-beta.1:** Karlshamn G2 strategic-reserve diagnostics via independent Nord Pool UMM requests (SE4), with contract status, contracted MW and latest matching UMM. Its status remains deliberately **unknown** during the contract period until actual activation messages can be verified; neither UMM presence nor a production start proves reserve activation
+- **New in v0.1.17:** Experimental Karlshamn G2 strategic-reserve monitoring through independent Nord Pool UMM requests (SE4), with three sensors for reserve status, contracted capacity and latest matching G2 message. The coordinator polls every five minutes and operates independently of nuclear monitoring. During the verified contract period, reserve status remains `Okänd` until activation classification can be reliably implemented. UMM availability or production messages are not proof of reserve activation.and latest matching UMM. Its status remains deliberately **unknown** during the contract period until actual activation messages can be verified; neither UMM presence nor a production start proves reserve activation
 - Optional coordinated, frosted-blue `custom:button-card` dashboards for [Sweden's electricity system](docs/grid-dashboard.md), [nuclear generation](docs/nuclear-dashboard.md) and [the strategic reserve](docs/strategic-reserve-dashboard.md)
 
 **Important:** *Measured production* is **not** the same as Nord Pool *available capacity* or *installed capacity*. A missing UMM does not establish 100% availability. A reactor can produce 0 MW even while the available capacity is unknown.
@@ -37,7 +37,7 @@ Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data
 3. Enter an **ENTSO-E Transparency Platform API token**.
 4. Optionally use **Configure** to enter a **Fingrid Open Data API key**.
 5. The Nord Pool UMM and measured nuclear-generation sensors are included automatically; neither source needs an additional key.
-6. To test experimental Karlshamn G2 sensors, install **v0.1.17-beta.1** as a pre-release; the current stable v0.1.16 does not include them.
+6. Karlshamn G2 strategic-reserve monitoring is included automatically from **v0.1.17**. No additional API key is required.
 
 Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E API token. For upgrades and entity IDs, see [installation](docs/installation.md).
 
