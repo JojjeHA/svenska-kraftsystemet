@@ -6,7 +6,7 @@
 - ENTSO-E Transparency Platform account and REST API token (**required**)
 - Optional Fingrid Open Data API key for Nordic grid frequency
 - Optional HACS installation
-- Optional dashboard cards: [Bar Card](https://github.com/vogon1/bar-card) and [button-card](https://github.com/custom-cards/button-card)
+- Optional dashboard cards: [button-card](https://github.com/custom-cards/button-card) for the three current dashboard examples. **Bar Card is not required** for these examples.
 
 Nord Pool UMM **and** measured nuclear reactor production from Vattenfall/OKG require **no additional API key**.
 
@@ -29,6 +29,14 @@ Install the released **v0.1.16** through HACS and restart Home Assistant. Existi
 The update adds measured-production readings for six reactors and four totals without replacing the 31 pre-existing UMM sensors. Initial source polling occurs in the background. If source access is denied, only the affected measured-production sensors and their dependent totals become unavailable.
 
 Do **not** delete nuclear entities to correct their names. Older betas may retain longer entity IDs such as `sensor.forsmark_2_installerad_effekt_forsmark_2`; use entity settings to change them if desired, and update manual dashboard YAML references.
+
+### Experimental strategic reserve – v0.1.17-beta.1
+
+This pre-release adds a separate Karlshamn G2 UMM coordinator and three sensors: **Driftstatus**, **Kontrakterad effekt** and **Senaste G2-UMM**. Its independent Nord Pool UMM requests run every five minutes and do not replace nuclear monitoring. No additional key is required.
+
+During the verified 2026–2027 contract period, **Driftstatus = Okänd** is intentional until actual reserve activation messages have been verified. Outside the contract period, the sensor reports **Utanför avtalsperiod**. Contracted 330 MW is *not* measured generation. This beta must not be used for operational decisions.
+
+See [Strategic reserve dashboard](strategic-reserve-dashboard.md).
 
 ## Fingrid frequency – optional
 
