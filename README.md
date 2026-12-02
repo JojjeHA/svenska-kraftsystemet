@@ -8,7 +8,7 @@ An unofficial Home Assistant integration for Swedish electricity generation, con
 
 Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data**, **Nord Pool Urgent Market Messages (UMM)**, and public nuclear-production readings published by **Vattenfall** and **OKG**.
 
-**Latest stable release: [v0.1.16](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.16).** Strategic-reserve monitoring is experimental in **v0.1.17-beta.1**, not part of v0.1.16.
+**Latest stable release: [v0.1.17](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.17).** Version 0.1.17 introduces experimental Karlshamn G2 strategic-reserve diagnostics as part of the stable integration. Automatic reserve-activation classification is not yet implemented.
 
 > **Disclaimer:** Independent community project, not affiliated with or endorsed by Svenska kraftnät, Nord Pool, Fingrid, ENTSO-E, Vattenfall, OKG, or Home Assistant. Published data can be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
 
