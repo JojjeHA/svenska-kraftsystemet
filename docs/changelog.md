@@ -1,4 +1,14 @@
 # Version history
+### v0.1.17 – Stable: strategic reserve monitoring and dashboards
+
+- Introduce experimental Karlshamn G2 strategic-reserve diagnostics as part of the stable integration.
+- Add three sensors: reserve status, contracted capacity and latest matching Nord Pool UMM.
+- Poll G2 UMM independently every five minutes without affecting nuclear monitoring.
+- Track the verified 2026–2027 contract period and report `Utanför avtalsperiod` when no verified contract applies.
+- Provide matching frosted-blue dashboard examples for the Swedish electricity system, nuclear generation and strategic reserve.
+- Preserve existing sensor unique IDs and nuclear monitoring behavior.
+- **Limitation:** Automatic classification of reserve activation, heightened readiness and minimum operation is not yet implemented. `Okänd` during the contract period is intentional. Published UMM data must not be interpreted as proof of activation.
+  
 ### v0.1.17-beta.1 – Experimental strategic reserve monitoring
 
 - Add independent Karlshamn G2 strategic-reserve diagnostics using Nord Pool UMM.
