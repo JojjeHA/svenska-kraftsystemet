@@ -147,8 +147,6 @@ custom_fields:
           .np-dot{min-width:9px;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 3px #254c7718}
           .np-subline{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-top:5px;font-size:10px;font-weight:650;flex-wrap:wrap}
           .np-subline strong{color:#294b75;font-size:10px;font-weight:700}
-          .np-quiet{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-size:11px;color:#486484;align-items:center}
-          .np-quiet strong{font-size:14px;color:#19375d}
           .np-smallnote{font-size:10px;color:#587293;margin-top:8px}
           .np-reading{display:flex;align-items:baseline;gap:6px;margin-top:13px;flex-wrap:wrap}
           .np-reading strong{font-size:27px;font-weight:800;line-height:1.05;color:#19375d}
