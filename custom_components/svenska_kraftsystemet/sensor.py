@@ -8,6 +8,11 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
+from .strategic_reserve_sensor import (
+    StrategicReserveStatusSensor,
+    StrategicReserveCapacitySensor,
+    StrategicReserveMessageSensor,
+)
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
@@ -559,7 +564,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
             generation_coordinator, entry, "sweden",
             "Svensk kärnkraft aktuell produktion totalt", REACTORS,
         ))
-
+    reserve_coordinator = hass.data.get(DOMAIN + "_strategic_reserve", {}).get(entry.entry_id)
+    if reserve_coordinator is not None:
+        sensors.extend([
+            StrategicReserveStatusSensor(reserve_coordinator, entry),
+            StrategicReserveCapacitySensor(reserve_coordinator, entry),
+            StrategicReserveMessageSensor(reserve_coordinator, entry),
+        ])
     async_add_entities(sensors)
 
     # The sensor is registered before its first request; errors cannot prevent

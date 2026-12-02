@@ -16,6 +16,7 @@ from .fingrid import FingridAPIError, FingridClient, FrequencyReading
 from .nordpool import NordPoolRSSClient
 from .nuclear import NuclearCoordinator
 from .reactor_generation import ReactorGenerationCoordinator
+from .strategic_reserve import StrategicReserveCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = ["sensor"]
@@ -42,9 +43,7 @@ class FingridFrequencyCoordinator(DataUpdateCoordinator[FrequencyReading]):
 
     def __init__(self, hass: HomeAssistant, client: FingridClient) -> None:
         super().__init__(
-            hass,
-            logger=_LOGGER,
-            name="Nordisk nätfrekvens (Fingrid)",
+            hass, logger=_LOGGER, name="Nordisk nätfrekvens (Fingrid)",
             update_interval=FINGRID_SCAN_INTERVAL,
         )
         self.client = client
@@ -62,19 +61,16 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up ENTSO-E as before and prepare optional Fingrid polling."""
+    """Set up independent ENTSO-E, Fingrid, nuclear and G2 coordinators."""
     session = async_get_clientsession(hass)
     client = EntsoeClient(session, entry.data[CONF_API_KEY])
     coordinator = SwedishGridCoordinator(hass, client)
 
-    # Keep the existing ENTSO-E runtime_data contract for all current sensors.
     coordinator.async_set_updated_data({
         "moment": None, "production": {}, "load": {}, "flows": {}, "errors": []
     })
     entry.runtime_data = coordinator
 
-    # Store the optional coordinator separately. The frequency sensor added in
-    # the next step will subscribe and start the 60-second polling schedule.
     fingrid_coordinator = None
     fingrid_key = (entry.options.get(CONF_FINGRID_API_KEY) or "").strip()
     if fingrid_key:
@@ -86,13 +82,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     nuclear_coordinator = NuclearCoordinator(hass, entry, NordPoolRSSClient(session))
     await nuclear_coordinator.async_restore()
     hass.data.setdefault(DOMAIN + "_nuclear", {})[entry.entry_id] = nuclear_coordinator
+
     generation_coordinator = ReactorGenerationCoordinator(hass, session)
     hass.data.setdefault(DOMAIN + "_reactor_generation", {})[entry.entry_id] = generation_coordinator
+
+    strategic_reserve_coordinator = StrategicReserveCoordinator(hass, session)
+    hass.data.setdefault(DOMAIN + "_strategic_reserve", {})[entry.entry_id] = strategic_reserve_coordinator
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # HA background tasks do not hold up bootstrap completion.
     entry.async_create_background_task(
         hass, coordinator.async_refresh(), "Svenska kraftsystemet initial refresh"
     )
@@ -100,7 +99,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass, nuclear_coordinator.async_refresh(), "Nord Pool initial refresh"
     )
     entry.async_create_background_task(
-    hass, generation_coordinator.async_refresh(), "Reactor generation initial refresh"
+        hass, generation_coordinator.async_refresh(), "Reactor generation initial refresh"
+    )
+    entry.async_create_background_task(
+        hass, strategic_reserve_coordinator.async_refresh(), "Karlshamn G2 initial refresh"
     )
     return True
 
@@ -111,4 +113,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
         hass.data.get(DOMAIN + "_nuclear", {}).pop(entry.entry_id, None)
         hass.data.get(DOMAIN + "_reactor_generation", {}).pop(entry.entry_id, None)
+        hass.data.get(DOMAIN + "_strategic_reserve", {}).pop(entry.entry_id, None)
     return unloaded
