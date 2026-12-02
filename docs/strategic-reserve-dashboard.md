@@ -22,4 +22,4 @@ Kortet visar avtalsstatus och kontrakterad kapacitet. Senaste meddelandet i sens
 
 **Begränsning:** Denna version granskar endast *senast hittade* meddelandets detaljer, inte samtliga historiska meddelanden. Frånvaro av ett synligt meddelande betyder därför inte att alla UMM har genomsökts eller att reserven är inaktiv.
 
-**Viktigt:** `330 MW` avser kontrakterad effekt, inte uppmätt elproduktion. Betans `Okänd` är avsiktligt; meddelanden klassificeras ännu inte automatiskt som aktivering, höjd beredskap eller minimidrift. Kortet är inte avsett för säkerhetskritiska driftbeslut.
+**Viktigt:** `330 MW` avser kontrakterad effekt, inte uppmätt elproduktion. Statusen Okänd är avsiktlig; meddelanden klassificeras ännu inte automatiskt som aktivering, höjd beredskap eller minimidrift. Kortet är inte avsett för säkerhetskritiska driftbeslut.
