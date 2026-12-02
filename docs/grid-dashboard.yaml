@@ -96,10 +96,10 @@ custom_fields:
         ${fArcs}
         <line x1="180" y1="177" x2="${needle.x}" y2="${needle.y}" stroke="#19375d" stroke-width="4" stroke-linecap="round"/>
         <circle cx="180" cy="177" r="8" fill="#19375d"/>
-        <text x="180" y="260" text-anchor="middle" fill="${fColor}" font-size="40" font-weight="800">${frequencyValid ? fixed(frequency,3) : '—'}<tspan font-size="18"> Hz</tspan></text>
-        <text x="55" y="185" text-anchor="middle" font-size="12" fill="#3e5b7c">49,5</text>
-        <text x="180" y="31" text-anchor="middle" font-size="12" fill="#3e5b7c">50,0</text>
-        <text x="305" y="185" text-anchor="middle" font-size="12" fill="#3e5b7c">50,5</text>
+        <text x="180" y="260" text-anchor="middle" fill="#000000" font-size="40" font-weight="800">${frequencyValid ? fixed(frequency,2) : '—'}<tspan font-size="18"> Hz</tspan></text>
+        <text x="55" y="185" text-anchor="middle" font-size="12" fill="#000000">49,5</text>
+        <text x="180" y="31" text-anchor="middle" font-size="12" fill="#000000">50,0</text>
+        <text x="305" y="185" text-anchor="middle" font-size="12" fill="#000000">50,5</text>
       </svg>`;
       return `<div class="se-wrap">
         <style>
