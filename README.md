@@ -4,11 +4,11 @@
 
 # Svenska kraftsystemet – Home Assistant
 
-An unofficial Home Assistant integration for Swedish electricity generation, consumption, international physical flows, **Nordic grid frequency**, and **Swedish nuclear-reactor generation, capacity and outage information**.
+An unofficial Home Assistant integration for Swedish electricity generation, consumption, international physical flows, **Nordic grid frequency**, **Swedish nuclear-reactor generation, capacity and outage information**, and experimental **strategic-reserve monitoring for Karlshamn G2**.
 
 Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data**, **Nord Pool Urgent Market Messages (UMM)**, and public nuclear-production readings published by **Vattenfall** and **OKG**.
 
-**Latest stable release: [v0.1.16](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.16).**
+**Latest stable release: [v0.1.16](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.16).** Strategic-reserve monitoring is experimental in **v0.1.17-beta.1**, not part of v0.1.16.
 
 > **Disclaimer:** Independent community project, not affiliated with or endorsed by Svenska kraftnät, Nord Pool, Fingrid, ENTSO-E, Vattenfall, OKG, or Home Assistant. Published data can be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
 
@@ -25,7 +25,8 @@ Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data
 - Measured reactor output from **Vattenfall** (Forsmark and Ringhals) and **OKG** (Oskarshamn), polled separately every **5 minutes** with measurement timestamps and source information
 - Stale readings rejected; incomplete totals are unavailable. An actual reading of **0 MW is preserved as zero**
 - Separate coordinators mean a plant-source failure does not prevent ENTSO-E, Fingrid or UMM data collection
-- Optional dashboard examples, including frequency gauge and a compact blue nuclear card featuring actual measured output and UMM status
+- **Experimental in v0.1.17-beta.1:** Karlshamn G2 strategic-reserve diagnostics via independent Nord Pool UMM requests (SE4), with contract status, contracted MW and latest matching UMM. Its status remains deliberately **unknown** during the contract period until actual activation messages can be verified; neither UMM presence nor a production start proves reserve activation
+- Optional coordinated, frosted-blue `custom:button-card` dashboards for [Sweden's electricity system](docs/grid-dashboard.md), [nuclear generation](docs/nuclear-dashboard.md) and [the strategic reserve](docs/strategic-reserve-dashboard.md)
 
 **Important:** *Measured production* is **not** the same as Nord Pool *available capacity* or *installed capacity*. A missing UMM does not establish 100% availability. A reactor can produce 0 MW even while the available capacity is unknown.
 
@@ -36,6 +37,7 @@ Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data
 3. Enter an **ENTSO-E Transparency Platform API token**.
 4. Optionally use **Configure** to enter a **Fingrid Open Data API key**.
 5. The Nord Pool UMM and measured nuclear-generation sensors are included automatically; neither source needs an additional key.
+6. To test experimental Karlshamn G2 sensors, install **v0.1.17-beta.1** as a pre-release; the current stable v0.1.16 does not include them.
 
 Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E API token. For upgrades and entity IDs, see [installation](docs/installation.md).
 
@@ -45,8 +47,9 @@ Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E A
 - [Sensors and calculations](docs/sensors.md)
 - [Measured reactor generation: sources, attributes and limitations](docs/reactor-generation.md)
 - [Nord Pool nuclear monitoring: capacity, outages and entities](docs/nuclear.md)
+- [Swedish electricity system dashboard – production, power balance, flows and Nordic frequency](docs/grid-dashboard.md)
 - [Nuclear dashboard – actual production and UMM information (complete YAML)](docs/nuclear-dashboard.md)
-- [Other dashboard examples and Nordic frequency gauge](docs/dashboard.md)
+- [Strategic reserve dashboard – Karlshamn G2 (experimental)](docs/strategic-reserve-dashboard.md)
 - [Data reliability, freshness and limitations](docs/data-and-limitations.md)
 - [Changelog](docs/changelog.md)
 
