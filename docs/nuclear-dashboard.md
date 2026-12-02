@@ -1,12 +1,16 @@
 # Nuclear dashboard – measured reactor generation
 
-This optional Home Assistant `custom:button-card` displays **actual generation** for six Swedish reactors, with capacity and outage context from Nord Pool UMM. Introduced with v0.1.16.
+This optional Home Assistant `custom:button-card` displays **actual generation** for six Swedish reactors, with installed-capacity information and published outage details from Nord Pool UMM. The dashboard was introduced in v0.1.16. This version displays actual production and shows unavailable UMM capacity only during a currently reported outage.
 
-Requirements: install [`custom:button-card`](https://github.com/custom-cards/button-card) as a dashboard resource; install Svenska kraftsystemet v0.1.16 or newer. No extra template sensors or helpers are required. Entity IDs can differ if renamed by Home Assistant; adjust the YAML accordingly.
+Install [`custom:button-card`](https://github.com/custom-cards/button-card) and ensure it is available as a Home Assistant dashboard resource. This example requires Svenska kraftsystemet v0.1.16 or newer. No template sensors or helpers are required.
 
-The main MW figures come from Vattenfall (Forsmark 1–3 and Ringhals 3–4) and OKG (Oskarshamn 3). Capacity and UMM status remain separate measurements; a missing UMM does not imply 100% availability. The card treats **0 MW** as a measured zero, and **unknown/unavailable** as missing, never as zero. The national total is shown only when all six production readings are present.
+Actual MW readings come directly from Vattenfall (Forsmark 1–3, Ringhals 3–4) and OKG (Oskarshamn 3), refreshed every five minutes. Installed-capacity figures use validated Nord Pool UMM reports or published reference values. **Unavailability in MW appears only when a qualifying current outage is reported in UMM**; the card intentionally omits the separate available-capacity MW row. The sensor itself remains in the integration.
 
-Paste the entire YAML below into a Home Assistant Manual card:
+When no qualifying current UMM exists, the displayed capacity status remains unknown; this does not imply 0 MW available. Measured **0 MW actual production is shown as zero**, while missing production readings show `—`. The production percentage is not capped (it may exceed 100% due to published reference values), but the bar is visually capped at 100%.
+
+Entity IDs may differ after older upgrades or user customization; adjust the YAML if needed.
+
+Paste the following full YAML into a Home Assistant Manual card:
 
 ```yaml
 type: custom:button-card
@@ -108,8 +112,7 @@ custom_fields:
         const production = `<div class="np-reading"><strong>${fmt(actual)}</strong><span>MW faktisk produktion</span><em>${actualPct === null ? '—' : actualPct.toLocaleString('sv-SE', {maximumFractionDigits:1}) + ' %'}</em></div>
           <div class="np-bar"><div style="width:${fill}%;background:${actual === null ? '#607897' : '#2874b9'}"></div></div>
           <div class="np-smallnote">${actual === null ? 'Produktionsvärde saknas' : safe(actualSource) + (measuredAt ? ' · Mätt ' + safe(measuredAt) : '')}</div>`;
-        const capacity = `<div class="np-quiet"><span>Tillgänglig effekt (UMM)</span><strong>${fmt(available)} MW</strong></div>
-          ${isOutage ? `<div class="np-minor">Otillgänglig effekt <strong>${fmt(unavailable)} MW</strong></div>` : ''}`;
+        const capacity = isOutage ? `<div class="np-minor np-unavailable">Otillgänglig effekt (UMM) <strong>${fmt(unavailable)} MW</strong></div>` : '';
         const outage = isOutage ? `<div class="np-info">${safe(reason || 'Driftmeddelande publicerat')}
             ${ends ? `<div class="np-end">Beräknat slut: ${safe(ends)}</div>` : ''}
             ${link ? `<a class="np-link" href="${safe(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()">Öppna Nord Pool-meddelande ↗</a>` : ''}
@@ -155,6 +158,7 @@ custom_fields:
           .np-bar>div{height:100%;border-radius:99px;transition:width .3s}
           .np-minor{display:flex;justify-content:space-between;gap:8px;color:#50698a;font-size:11px}
           .np-minor strong{color:#1e3d65;font-weight:750}
+          .np-unavailable{margin-top:11px;padding-top:8px;border-top:1px solid #c8d9ee}
           .np-info{border-top:1px solid #c8d9ee;margin-top:10px;padding-top:8px;font-size:11px;line-height:1.45;color:#254567}
           .np-end{color:#80500b;font-weight:700;margin-top:5px}
           .np-link{display:inline-block;color:#075caa;text-decoration:underline;text-underline-offset:2px;margin-top:5px;font-weight:700;cursor:pointer;pointer-events:auto;position:relative;z-index:2;touch-action:manipulation}
@@ -168,10 +172,9 @@ custom_fields:
         ${section('Forsmark',0,3)}
         ${section('Ringhals',3,5)}
         ${section('Oskarshamn',5,6)}
-        <div class="np-foot">Faktisk produktion kommer från Vattenfall och OKG. Installerad och tillgänglig effekt samt driftmeddelanden kommer från Nord Pool UMM. Saknad mätning visas som — (0 MW visas som 0). Tider visas i svensk tid.</div>
+        <div class="np-foot">Faktisk produktion kommer från Vattenfall och OKG. Installerad effekt kommer från publicerade referensvärden eller Nord Pool UMM. Otillgänglig effekt och driftmeddelanden hämtas från Nord Pool UMM. Saknad mätning visas som — (0 MW visas som 0). Tider visas i svensk tid.</div>
       </div>`;
     ]]]
 ```
 
-
-Vattenfall/OKG provide publicly published, possibly delayed data; values must not be used for safety-critical decisions. Production is polled every 5 minutes. Each reactor measurement must meet the integration's freshness check (30-minute maximum age). If a source fails, the affected reactors become unavailable. Nord Pool UMM is polled separately every 30 minutes.
+All readings are publicly published, possibly delayed and should not be used for safety-critical or operational decisions. The reactor measurement must satisfy the integration's 30-minute freshness validation. Nord Pool UMM is polled independently every 30 minutes.
