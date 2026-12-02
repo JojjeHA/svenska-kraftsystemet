@@ -1,0 +1,154 @@
+type: custom:button-card
+name: Strategisk reserv
+show_name: false
+show_icon: false
+show_state: false
+tap_action:
+  action: none
+hold_action:
+  action: none
+triggers_update: all
+styles:
+  card:
+    - padding: 0
+    - pointer-events: auto
+    - border-radius: 22px
+    - overflow: hidden
+    - background: 'linear-gradient(140deg, #bddcf8 0%, #89b5ee 55%, #729be8 100%)'
+    - border: 1px solid rgba(255,255,255,0.36)
+    - box-shadow: 0 8px 28px rgba(24,63,125,0.16)
+  grid:
+    - grid-template-areas: '"main"'
+    - grid-template-columns: 1fr
+    - grid-template-rows: auto
+  custom_fields:
+    main:
+      - width: 100%
+      - text-align: left
+      - white-space: normal
+      - overflow: visible
+      - pointer-events: auto
+custom_fields:
+  main: |
+    [[[
+      const prefix = 'sensor.strategisk_reserv_karlshamn_g2_';
+      const status = states[prefix + 'driftstatus'];
+      const capacity = states[prefix + 'kontrakterad_effekt'];
+      const umm = states[prefix + 'senaste_g2_umm'];
+      const a = status?.attributes || {};
+      const u = umm?.attributes || {};
+      const safe = (v) => String(v ?? '').replace(/[&<>"']/g,
+        c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const asNumber = (v) => {
+        if (v === undefined || v === null || ['unknown','unavailable','none',''].includes(String(v).toLowerCase())) return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
+      const fmtDate = (v, withTime = false) => {
+        if (!v) return '—';
+        const d = new Date(v);
+        if (Number.isNaN(d.getTime())) return '—';
+        return d.toLocaleString('sv-SE', {
+          timeZone: 'Europe/Stockholm', year: 'numeric', month: 'short', day: 'numeric',
+          ...(withTime ? {hour:'2-digit', minute:'2-digit'} : {})
+        });
+      };
+      const contract = a.contract_active === true;
+      const state = status && !['unknown','unavailable'].includes(status.state)
+        ? status.state : 'Okänd';
+      const mw = asNumber(capacity?.state);
+      const periods = Array.isArray(a.contract_periods_local) ? a.contract_periods_local : [];
+      const currentPeriod = periods.find(p => {
+        const now = Date.now();
+        return now >= Date.parse(p.start) && now < Date.parse(p.end_exclusive);
+      });
+      const nextPeriod = currentPeriod || periods.find(p => Date.parse(p.start) > Date.now());
+      const periodText = nextPeriod
+        ? `${fmtDate(nextPeriod.start)} – ${fmtDate(new Date(Date.parse(nextPeriod.end_exclusive) - 1000).toISOString())}`
+        : 'Ingen verifierad kommande avtalsperiod';
+      const hasMessage = !!u.message_id;
+      const dismissed = ['dismissed','canceled','cancelled'].includes(String(u.message_status || '').toLowerCase());
+      const published = u.published_utc ? new Date(u.published_utc) : null;
+      const ageDays = published && !Number.isNaN(published.getTime())
+        ? (Date.now() - published.getTime()) / 86400000 : null;
+      // Six calendar months, not an approximate 180 days.
+      const sixMonthsAgo = new Date();
+      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+      // A dismissed/cancelled UMM is never current, regardless of its age.
+      // The sensor exposes only the latest message in full detail, so this
+      // checks that message; it cannot search earlier revisions for a current one.
+      const currentMessage = hasMessage && !dismissed && published
+        && Number.isFinite(published.getTime())
+        && published >= sixMonthsAgo && published <= new Date();
+      const link = typeof u.message_url === 'string'
+        && u.message_url.startsWith('https://umm.nordpoolgroup.com/') ? u.message_url : null;
+      const seen = a.last_fetch_utc;
+      const incomplete = a.possibly_incomplete === true;
+      const errors = Array.isArray(a.source_errors) ? a.source_errors : [];
+      const warning = incomplete || errors.length > 0;
+      const color = state === 'Aktiverad' ? '#b12843'
+        : state === 'Minimidrift' ? '#a96612'
+        : state === 'Höjd beredskap' ? '#9a6b0a'
+        : state === 'Utanför avtalsperiod' ? '#536f92' : '#607897';
+      const message = currentMessage
+        ? `<div class="sr-umm">
+            <div class="sr-row"><span>Senaste hittade UMM</span><strong>${safe(fmtDate(u.published_utc, true))}</strong></div>
+            <div class="sr-row"><span>Meddelandestatus</span><strong>${safe(u.message_status || 'Okänd')}</strong></div>
+            <div class="sr-muted">Publicerat de senaste sex månaderna – inte automatiskt bevis för reservaktivering.</div>
+            ${u.remarks ? `<div class="sr-remarks">${safe(u.remarks)}</div>` : ''}
+            ${link ? `<a class="sr-link" href="${safe(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()">Visa meddelande på Nord Pool ↗</a>` : ''}
+          </div>`
+        : `<div class="sr-umm">
+            <div class="sr-empty">Inga aktuella meddelanden</div>
+            <div class="sr-muted">Inget giltigt meddelande från de senaste sex månaderna visas. Avfärdade och äldre meddelanden döljs i kortet.</div>
+            ${hasMessage ? `<div class="sr-muted" style="margin-top:8px">Senaste historiska träff: ${safe(fmtDate(u.published_utc))} (${dismissed ? 'Dismissed' : 'äldre än sex månader'}).</div>` : ''}
+          </div>`;
+      return `<div class="sr-wrap">
+        <style>
+          .sr-wrap{font-family:inherit;color:#172c4e;padding:18px;box-sizing:border-box}
+          .sr-header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+          .sr-kicker{font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#345780;font-weight:750;margin-bottom:4px}
+          .sr-heading{font-size:23px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
+          .sr-source{font-size:10px;color:#2e527d;border:1px solid #ffffffa0;border-radius:99px;padding:6px 9px;background:#ffffff49}
+          .sr-section{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;font-weight:750;color:#2c527f;border-bottom:1px solid #ffffff8a;padding-bottom:6px;margin:17px 0 9px}
+          .sr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:9px}
+          .sr-tile{background:rgba(188,216,247,.42);border:1px solid rgba(255,255,255,.55);border-radius:13px;padding:13px;box-shadow:0 4px 16px rgba(38,76,132,.09),inset 0 1px 0 rgba(255,255,255,.28);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);min-width:0}
+          .sr-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:750}
+          .sr-dot{width:9px;height:9px;border-radius:50%;background:${color};box-shadow:0 0 0 3px #254c7718;flex-shrink:0}
+          .sr-state{font-size:25px;font-weight:800;color:${color};letter-spacing:-.5px;line-height:1.15;margin:10px 0 7px;overflow-wrap:anywhere}
+          .sr-number{font-size:32px;font-weight:800;line-height:1.15;margin:10px 0 7px}
+          .sr-number span{font-size:13px;font-weight:600;color:#526b8a}
+          .sr-muted{font-size:11px;line-height:1.5;color:#486484}
+          .sr-row{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:11px;margin:7px 0;flex-wrap:wrap;color:#486484}
+          .sr-row strong{color:#19375d;font-weight:750}
+          .sr-umm{margin-top:4px}
+          .sr-empty{font-size:16px;font-weight:750;color:#254567;margin:8px 0}
+          .sr-remarks{font-size:11px;line-height:1.5;color:#294b75;border-top:1px solid #c8d9ee;margin-top:8px;padding-top:8px;overflow-wrap:anywhere}
+          .sr-link{display:inline-block;color:#075caa;text-decoration:underline;text-underline-offset:2px;margin-top:9px;font-size:11px;font-weight:700;cursor:pointer;pointer-events:auto;position:relative;z-index:2}
+          .sr-foot{font-size:10px;line-height:1.5;color:#365982;border-top:1px solid #ffffff91;padding-top:10px;margin-top:15px}
+          @media(max-width:480px){.sr-wrap{padding:13px}.sr-heading{font-size:21px}.sr-state{font-size:22px}}
+        </style>
+        <div class="sr-header"><div><div class="sr-kicker">Svenska kraftsystemet</div><div class="sr-heading">Strategisk reserv ⚡</div></div><div class="sr-source">Nord Pool UMM · Svenska kraftnät</div></div>
+        <div class="sr-section">Karlshamn G2 · SE4</div>
+        <div class="sr-grid">
+          <div class="sr-tile" style="border-left:3px solid ${color}">
+            <div class="sr-top">Driftstatus <span class="sr-dot"></span></div>
+            <div class="sr-state">${safe(state)}</div>
+            <div class="sr-muted">${contract ? 'Inom verifierad avtalsperiod' : 'Utanför verifierad avtalsperiod'}</div>
+            <div class="sr-muted">${a.classification_verified === false ? 'Experimentell övervakning – aktivering klassificeras ännu inte automatiskt.' : ''}</div>
+          </div>
+          <div class="sr-tile">
+            <div class="sr-top">Kontrakterad effekt</div>
+            <div class="sr-number">${mw === null ? '—' : mw.toLocaleString('sv-SE')} <span>MW</span></div>
+            <div class="sr-row"><span>Avtalsperiod</span><strong>${contract ? 'Pågående' : 'Ej aktiv'}</strong></div>
+            <div class="sr-muted">${safe(periodText)}</div>
+          </div>
+        </div>
+        <div class="sr-section">Driftmeddelanden</div>
+        <div class="sr-tile">
+          <div class="sr-top">G2 · Nord Pool UMM <span style="color:#536f92;font-size:10px">${currentMessage ? 'Aktuell träff' : 'Historik'}</span></div>
+          ${message}
+        </div>
+        <div class="sr-foot">${warning ? '⚠ RSS-hämtningen kan vara ofullständig. ' : ''}Senast hämtat: ${safe(fmtDate(seen, true))}. Endast senast rapporterade UMM kontrolleras för ålder och status. Ett äldre eller avfärdat meddelande styr aldrig reservens driftstatus. 330 MW är kontrakterad kapacitet, inte uppmätt produktion.</div>
+      </div>`;
+    ]]]

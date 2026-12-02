@@ -1,0 +1,146 @@
+type: custom:button-card
+name: Sveriges elsystem
+show_name: false
+show_icon: false
+show_state: false
+tap_action:
+  action: none
+hold_action:
+  action: none
+triggers_update: all
+styles:
+  card:
+    - padding: 0
+    - pointer-events: auto
+    - border-radius: 22px
+    - overflow: hidden
+    - background: 'linear-gradient(140deg, #bddcf8 0%, #89b5ee 55%, #729be8 100%)'
+    - border: 1px solid rgba(255,255,255,0.36)
+    - box-shadow: 0 8px 28px rgba(24,63,125,0.16)
+  grid:
+    - grid-template-areas: '"main"'
+    - grid-template-columns: 1fr
+    - grid-template-rows: auto
+  custom_fields:
+    main:
+      - width: 100%
+      - text-align: left
+      - white-space: normal
+      - overflow: visible
+      - pointer-events: auto
+custom_fields:
+  main: |
+    [[[
+      // All entity IDs are those already used in your previous vertical-stack.
+      const ids = {
+        total: 'sensor.sveriges_elsystem_summa_rapporterad_produktion',
+        consumption: 'sensor.sveriges_elsystem_elforbrukning_sverige',
+        balance: 'sensor.sveriges_elsystem_rapporterad_produktion_minus_forbrukning',
+        imports: 'sensor.sveriges_elsystem_import_sverige',
+        exports: 'sensor.sveriges_elsystem_export_sverige',
+        net: 'sensor.sveriges_elsystem_nettoexport_sverige',
+        frequency: 'sensor.nordisk_natfrekvens'
+      };
+      const groups = [
+        {name:'Kärnkraft', share:'sensor.sveriges_elsystem_andel_rapporterad_produktion_karnkraft', mw:'sensor.sveriges_elsystem_rapporterad_produktion_karnkraft_totalt', color:'#8064ce'},
+        {name:'Vattenkraft', share:'sensor.sveriges_elsystem_andel_rapporterad_produktion_vattenkraft', mw:'sensor.sveriges_elsystem_rapporterad_produktion_vattenkraft_totalt', color:'#247cc9'},
+        {name:'Vindkraft', share:'sensor.sveriges_elsystem_andel_rapporterad_produktion_vindkraft', mw:'sensor.sveriges_elsystem_rapporterad_produktion_vindkraft_totalt', color:'#188f75'},
+        {name:'Övrig produktion', share:'sensor.sveriges_elsystem_andel_rapporterad_produktion_ovrig', mw:'sensor.sveriges_elsystem_rapporterad_produktion_ovrig_totalt', color:'#ae700f'}
+      ];
+      const value = (id) => {
+        const raw = states[id]?.state;
+        if (raw === undefined || raw === null || ['unknown','unavailable','none',''].includes(String(raw).toLowerCase())) return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      };
+      const num = n => n === null ? '—' : n.toLocaleString('sv-SE', {maximumFractionDigits:0});
+      const fixed = (n, decimals=1) => n === null ? '—' : n.toLocaleString('sv-SE', {minimumFractionDigits:decimals, maximumFractionDigits:decimals});
+      const mw = n => n === null ? '— MW' : `${num(n)} MW`;
+      const signed = n => n === null ? '— MW' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${num(Math.abs(n))} MW`;
+      const total = value(ids.total), consumption = value(ids.consumption);
+      const balance = value(ids.balance), imports = value(ids.imports);
+      const exports = value(ids.exports), net = value(ids.net);
+      const frequency = value(ids.frequency);
+      const time = states[ids.frequency]?.attributes?.measurement_time_utc;
+      const timeLabel = (() => {
+        if (!time) return '';
+        const date = new Date(time);
+        return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('sv-SE', {timeZone:'Europe/Stockholm', hour:'2-digit', minute:'2-digit'});
+      })();
+      const balanceLabel = balance === null ? 'Ingen aktuell balansuppgift' : balance > 0 ? 'Överskott i jämförelsen' : balance < 0 ? 'Underskott i jämförelsen' : 'Produktion och förbrukning lika';
+      const balanceColor = balance === null ? '#587493' : balance < 0 ? '#a84a26' : '#167e66';
+      // A reported generation/consumption comparison is NOT a grid security forecast.
+      const bars = groups.map(g => {
+        const share = value(g.share), production = value(g.mw);
+        const width = share === null ? 0 : Math.max(0, Math.min(100, share));
+        return `<div class="se-group">
+          <div class="se-group-head"><span class="se-group-name"><i style="background:${g.color}"></i>${g.name}</span>
+            <span class="se-group-nums"><b>${mw(production)}</b><em>${share === null ? '—' : fixed(share) + ' %'}</em></span></div>
+          <div class="se-track"><div style="width:${width}%;background:${g.color}"></div></div>
+        </div>`;
+      }).join('');
+      const metric = (label, display, note='', css='') => `<div class="se-metric ${css}">
+        <div class="se-metric-label">${label}</div><div class="se-metric-value">${display}</div>
+        ${note ? `<div class="se-metric-note">${note}</div>` : ''}</div>`;
+      // A smaller version of the existing coloured Nordic-frequency dial.
+      const fMin=49.3, fMax=50.7, fStart=145, fSweep=250;
+      const p=(r,deg)=>({x:180+r*Math.cos(deg*Math.PI/180),y:177+r*Math.sin(deg*Math.PI/180)});
+      const angle=v=>fStart+fSweep*(v-fMin)/(fMax-fMin);
+      const arc=(a,b,color)=>{const x=p(119,angle(a)),y=p(119,angle(b));return `<path d="M ${x.x} ${x.y} A 119 119 0 0 1 ${y.x} ${y.y}" stroke="${color}" stroke-width="24" fill="none"/>`;};
+      const fArcs=[[49.3,49.5,'#ae343d'],[49.5,49.9,'#d7a11c'],[49.9,50.1,'#16845d'],[50.1,50.5,'#d7a11c'],[50.5,50.7,'#ae343d']].map(x=>arc(...x)).join('');
+      const frequencyValid=frequency !== null;
+      const needleVal=frequencyValid ? Math.min(fMax,Math.max(fMin,frequency)) : 50;
+      const needle=p(106,angle(needleVal));
+      const fColor=!frequencyValid?'#607897':frequency<49.5||frequency>50.5?'#ad3441':frequency<49.9||frequency>50.1?'#9b680a':'#137854';
+      const freqSvg=`<svg viewBox="0 0 360 295" role="img" aria-label="Nordisk nätfrekvens" style="width:100%;height:auto;max-height:210px;display:block">
+        ${fArcs}
+        <line x1="180" y1="177" x2="${needle.x}" y2="${needle.y}" stroke="#19375d" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="180" cy="177" r="8" fill="#19375d"/>
+        <text x="180" y="260" text-anchor="middle" fill="${fColor}" font-size="40" font-weight="800">${frequencyValid ? fixed(frequency,3) : '—'}<tspan font-size="18"> Hz</tspan></text>
+        <text x="55" y="185" text-anchor="middle" font-size="12" fill="#3e5b7c">49,5</text>
+        <text x="180" y="31" text-anchor="middle" font-size="12" fill="#3e5b7c">50,0</text>
+        <text x="305" y="185" text-anchor="middle" font-size="12" fill="#3e5b7c">50,5</text>
+      </svg>`;
+      return `<div class="se-wrap">
+        <style>
+          .se-wrap{color:#172c4e;font-family:inherit;padding:18px;box-sizing:border-box}
+          .se-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+          .se-kicker{font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#345780;font-weight:750;margin-bottom:4px}
+          .se-title{font-size:23px;font-weight:800;letter-spacing:-.5px;line-height:1.2}
+          .se-source{font-size:10px;color:#2e527d;border:1px solid #ffffffa0;border-radius:99px;padding:6px 9px;background:#ffffff49}
+          .se-hero{margin:14px 0 7px}.se-hero strong{font-size:34px;font-weight:800;letter-spacing:-.8px}.se-hero span{font-size:12px;margin-left:6px;color:#304e73}
+          .se-sub{color:#405f84;font-size:11px;line-height:1.5}
+          .se-section{margin-top:19px}.se-section-name{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;font-weight:750;color:#2c527f;padding-bottom:7px;border-bottom:1px solid #ffffff8a;margin-bottom:9px}
+          .se-panel{background:rgba(188,216,247,.42);border:1px solid rgba(255,255,255,.55);border-radius:13px;padding:13px 15px;box-shadow:0 4px 16px rgba(38,76,132,.09),inset 0 1px 0 rgba(255,255,255,.28);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+          .se-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px 24px}
+          .se-group{min-width:0;padding:7px 0}.se-group-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+          .se-group-name{font-size:12px;font-weight:750;display:flex;align-items:center;gap:7px}.se-group-name i{height:9px;width:9px;border-radius:50%;display:inline-block}
+          .se-group-nums{display:flex;align-items:baseline;gap:9px}.se-group-nums b{font-size:13px}.se-group-nums em{font-size:11px;min-width:43px;text-align:right;font-style:normal;color:#405f84;font-weight:700}
+          .se-track{height:8px;background:#b8cce7;border-radius:99px;overflow:hidden;margin-top:8px}.se-track>div{height:100%;border-radius:99px;transition:width .4s}
+          .se-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:9px}
+          .se-metric{background:rgba(188,216,247,.42);border:1px solid rgba(255,255,255,.55);border-radius:13px;padding:13px 14px;min-width:0;box-shadow:0 4px 16px rgba(38,76,132,.08)}
+          .se-metric-label{font-size:11px;font-weight:750;color:#304e73}.se-metric-value{font-size:23px;font-weight:800;letter-spacing:-.5px;margin-top:8px;white-space:nowrap}
+          .se-metric-note{font-size:10px;line-height:1.35;color:#4f6b8d;margin-top:4px}.se-balance .se-metric-value{color:#19375d}
+          .se-duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:9px}
+          .se-frequency{display:flex;flex-direction:column;justify-content:center;align-items:center}.se-freq-note{font-size:10px;color:#4c698b;text-align:center;margin-top:-3px}
+          .se-foot{font-size:10px;line-height:1.5;color:#365982;border-top:1px solid #ffffff91;padding-top:10px;margin-top:16px}
+          @media(max-width:480px){.se-wrap{padding:13px}.se-title{font-size:21px}.se-hero strong{font-size:29px}.se-metric-value{font-size:21px}}
+        </style>
+        <div class="se-head"><div><div class="se-kicker">Svenska kraftsystemet</div><div class="se-title">Sveriges elsystem ⚡</div></div><div class="se-source">ENTSO-E · Fingrid</div></div>
+        <div class="se-hero"><strong>${mw(total)}</strong><span>rapporterad elproduktion</span></div>
+        <div class="se-sub">Sveriges produktion, förbrukning och kraftflöden · rapporterade mätvärden</div>
+        <div class="se-section"><div class="se-section-name">Elproduktion per kraftslag</div><div class="se-panel"><div class="se-groups">${bars}</div><div class="se-sub" style="margin-top:10px">Andel av rapporterad produktion. Saknade värden visas som —.</div></div></div>
+        <div class="se-section"><div class="se-section-name">Sveriges elbalans</div><div class="se-metrics">
+          ${metric('Rapporterad produktion',mw(total))}
+          ${metric('Elförbrukning Sverige',mw(consumption))}
+          ${metric('Produktion − förbrukning',signed(balance),balanceLabel, 'se-balance')}
+        </div></div>
+        <div class="se-section"><div class="se-section-name">Import och export</div><div class="se-metrics">
+          ${metric('Import',mw(imports))}
+          ${metric('Export',mw(exports))}
+          ${metric('Nettoexport',signed(net),net===null?'Saknad flödesuppgift':net<0?'Negativt värde = nettoimport':net>0?'Positivt värde = nettoexport':'Ut- och inflöde lika')}
+        </div></div>
+        <div class="se-section"><div class="se-section-name">Nordisk nätfrekvens</div><div class="se-panel se-frequency">${freqSvg}<div class="se-freq-note">Fingrid · ${timeLabel ? 'senaste mätning ' + timeLabel : 'mättid saknas'}</div></div></div>
+        <div class="se-foot">Kraftslag, elbalans och flöden bygger på rapporterad ENTSO-E-data och kan vara fördröjda eller ofullständiga. Produktion minus förbrukning är inte en prognos för effektbrist. Frekvensvärdet kommer från Fingrid. Okända mätvärden ersätts aldrig med 0.</div>
+      </div>`;
+    ]]]
