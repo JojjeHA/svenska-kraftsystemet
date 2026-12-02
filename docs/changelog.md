@@ -1,5 +1,13 @@
 # Version history
+### v0.1.17-beta.1 – Experimental strategic reserve monitoring
 
+- Add independent Karlshamn G2 strategic-reserve diagnostics using Nord Pool UMM.
+- Add three sensors: reserve status, contracted capacity and latest matching G2 message.
+- Monitor SE4 UMM messages independently of nuclear data, with five-minute polling.
+- Recognize the verified 2026–2027 contract period and display an explicit out-of-contract state.
+- Add matching frosted-blue dashboard examples for the Swedish electricity system and strategic reserve.
+- Reserve activation is not yet automatically classified; unknown status is intentional pending verified activation messages.
+  
 ### v0.1.16 – Stable: actual reactor generation
 
 - Add six actual reactor-production sensors (MW): Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3.
