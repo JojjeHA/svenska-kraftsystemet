@@ -82,23 +82,53 @@ custom_fields:
       const metric = (label, display, note='', css='') => `<div class="se-metric ${css}">
         <div class="se-metric-label">${label}</div><div class="se-metric-value">${display}</div>
         ${note ? `<div class="se-metric-note">${note}</div>` : ''}</div>`;
-      // A smaller version of the existing coloured Nordic-frequency dial.
-      const fMin=49.3, fMax=50.7, fStart=145, fSweep=250;
-      const p=(r,deg)=>({x:180+r*Math.cos(deg*Math.PI/180),y:177+r*Math.sin(deg*Math.PI/180)});
-      const angle=v=>fStart+fSweep*(v-fMin)/(fMax-fMin);
-      const arc=(a,b,color)=>{const x=p(119,angle(a)),y=p(119,angle(b));return `<path d="M ${x.x} ${x.y} A 119 119 0 0 1 ${y.x} ${y.y}" stroke="${color}" stroke-width="24" fill="none"/>`;};
-      const fArcs=[[49.3,49.5,'#ae343d'],[49.5,49.9,'#d7a11c'],[49.9,50.1,'#16845d'],[50.1,50.5,'#d7a11c'],[50.5,50.7,'#ae343d']].map(x=>arc(...x)).join('');
-      const frequencyValid=frequency !== null;
-      const needleVal=frequencyValid ? Math.min(fMax,Math.max(fMin,frequency)) : 50;
-      const needle=p(106,angle(needleVal));
-      const freqSvg=`<svg viewBox="0 0 360 295" role="img" aria-label="Nordisk nätfrekvens" style="width:100%;height:auto;max-height:210px;display:block">
+      // Nordic frequency dial: SVK-inspired arc, dashed radial guides and angled labels.
+      const fMin = 49.3, fMax = 50.7, fStart = 145, fSweep = 250;
+      const p = (r, deg) => ({
+        x: 180 + r * Math.cos(deg * Math.PI / 180),
+        y: 177 + r * Math.sin(deg * Math.PI / 180)
+      });
+      const angle = v => fStart + fSweep * (v - fMin) / (fMax - fMin);
+      const arc = (a, b, color) => {
+        const x = p(119, angle(a)), y = p(119, angle(b));
+        return `<path d="M ${x.x} ${x.y} A 119 119 0 0 1 ${y.x} ${y.y}"
+          stroke="${color}" stroke-width="28" fill="none" stroke-linecap="butt"/>`;
+      };
+      const fArcs = [
+        [49.3,49.5,'#b71c2b'],
+        [49.5,49.9,'#f0c419'],
+        [49.9,50.1,'#1d8a43'],
+        [50.1,50.5,'#f0c419'],
+        [50.5,50.7,'#b71c2b']
+      ].map(z => arc(...z)).join('');
+      // A label sits along each divider, like the reference frequency gauge.
+      // The guide extends from the hub to the coloured arc; the label is not placed inside the arc.
+      const guide = (v, label) => {
+        const deg = angle(v);
+        // Rotate the label along the actual guide line, not a manually estimated angle.
+        // Keep text upright for both sides of the arc.
+        const labelAngle = deg > 270 ? deg - 360 : deg - 180;
+        const a = p(12, deg), b = p(105, deg), pos = p(79, deg);
+        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"
+           stroke="#4540bd" stroke-width="1" stroke-dasharray="3 3"/>
+           <text x="${pos.x}" y="${pos.y}" text-anchor="middle"
+           dominant-baseline="central" transform="rotate(${labelAngle} ${pos.x} ${pos.y})"
+           fill="#2824a4" font-size="17" font-weight="800"
+           stroke="#a6cdf6" stroke-width="3" paint-order="stroke fill">${label}</text>`;
+      };
+      const guides = [
+        guide(49.5,'49,5'), guide(49.9,'49,9'),
+        guide(50.1,'50,1'), guide(50.5,'50,5')
+      ].join('');
+      const frequencyValid = frequency !== null;
+      const needleVal = frequencyValid ? Math.min(fMax, Math.max(fMin, frequency)) : 50;
+      const needle = p(108, angle(needleVal));
+      const freqSvg = `<svg viewBox="0 0 360 295" role="img" aria-label="Nordisk nätfrekvens" style="width:100%;height:auto;max-height:240px;display:block">
         ${fArcs}
-        <line x1="180" y1="177" x2="${needle.x}" y2="${needle.y}" stroke="#19375d" stroke-width="4" stroke-linecap="round"/>
-        <circle cx="180" cy="177" r="8" fill="#19375d"/>
-        <text x="180" y="260" text-anchor="middle" fill="#000000" font-size="40" font-weight="800">${frequencyValid ? fixed(frequency,2) : '—'}<tspan font-size="18"> Hz</tspan></text>
-        <text x="55" y="185" text-anchor="middle" font-size="12" fill="#000000">49,5</text>
-        <text x="180" y="31" text-anchor="middle" font-size="12" fill="#000000">50,0</text>
-        <text x="305" y="185" text-anchor="middle" font-size="12" fill="#000000">50,5</text>
+        ${guides}
+        <line x1="180" y1="177" x2="${needle.x}" y2="${needle.y}" stroke="#111111" stroke-width="4.5" stroke-linecap="round"/>
+        <circle cx="180" cy="177" r="8.5" fill="#111111"/>
+        <text x="180" y="260" text-anchor="middle" fill="#000000" font-size="42" font-weight="800">${frequencyValid ? fixed(frequency,2) : '—'}<tspan font-size="19" font-weight="700"> Hz</tspan></text>
       </svg>`;
       return `<div class="se-wrap">
         <style>
