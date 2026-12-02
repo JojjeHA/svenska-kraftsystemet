@@ -91,7 +91,6 @@ custom_fields:
       const frequencyValid=frequency !== null;
       const needleVal=frequencyValid ? Math.min(fMax,Math.max(fMin,frequency)) : 50;
       const needle=p(106,angle(needleVal));
-      const fColor=!frequencyValid?'#607897':frequency<49.5||frequency>50.5?'#ad3441':frequency<49.9||frequency>50.1?'#9b680a':'#137854';
       const freqSvg=`<svg viewBox="0 0 360 295" role="img" aria-label="Nordisk nätfrekvens" style="width:100%;height:auto;max-height:210px;display:block">
         ${fArcs}
         <line x1="180" y1="177" x2="${needle.x}" y2="${needle.y}" stroke="#19375d" stroke-width="4" stroke-linecap="round"/>
