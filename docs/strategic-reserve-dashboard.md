@@ -4,7 +4,7 @@ Detta valfria Home Assistant-kort använder `custom:button-card` och matchar uts
 
 ## Förutsättningar
 
-- Svenska kraftsystemet **v0.1.17-beta.1** eller senare med sensorerna för Karlshamn G2.
+- Svenska kraftsystemet **v0.1.17** eller senare med sensorerna för Karlshamn G2.
 - `custom:button-card` installerat som dashboard-resurs.
 - Sensorernas entity-ID enligt nedan; ändra YAML-filen om du har bytt namn i Home Assistant.
 
