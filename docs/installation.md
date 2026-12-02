@@ -32,9 +32,9 @@ Do **not** delete nuclear entities to correct their names. Older betas may retai
 
 ### Experimental strategic reserve – v0.1.17
 
-This pre-release adds a separate Karlshamn G2 UMM coordinator and three sensors: **Driftstatus**, **Kontrakterad effekt** and **Senaste G2-UMM**. Its independent Nord Pool UMM requests run every five minutes and do not replace nuclear monitoring. No additional key is required.
+Version 0.1.17 adds a separate Karlshamn G2 UMM coordinator and three sensors: **Driftstatus**, **Kontrakterad effekt** and **Senaste G2-UMM**. Its independent Nord Pool UMM requests run every five minutes and do not replace nuclear monitoring. No additional key is required.
 
-During the verified 2026–2027 contract period, **Driftstatus = Okänd** is intentional until actual reserve activation messages have been verified. Outside the contract period, the sensor reports **Utanför avtalsperiod**. Contracted 330 MW is *not* measured generation. This beta must not be used for operational decisions.
+During the verified 2026–2027 contract period, **Driftstatus = Okänd** is intentional until actual reserve activation messages have been verified. Outside the contract period, the sensor reports **Utanför avtalsperiod**. Contracted 330 MW is *not* measured generation. Strategic-reserve diagnostics must not be used for operational decisions.
 
 See [Strategic reserve dashboard](strategic-reserve-dashboard.md).
 
