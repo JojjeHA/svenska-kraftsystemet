@@ -15,6 +15,7 @@ from xml.etree import ElementTree as ET
 from aiohttp import ClientError, ClientSession, ClientTimeout
 
 from .const import API_URL, AREAS, BORDERS, PRODUCTION_TYPES
+from .entsoe_group_cache import EntsoeGroupCache
 
 _LOGGER = logging.getLogger(__name__)
 MAX_CONCURRENT_REQUESTS = 4
@@ -204,6 +205,7 @@ class EntsoeClient:
         self._key = key
         self._last_complete_data: dict | None = None
         self._last_complete_at: datetime | None = None
+        self._group_cache = EntsoeGroupCache()
 
     def _use_cached_snapshot(self, now: datetime, reason: str) -> dict | None:
         """Use a consistent previous snapshot for at most 60 minutes."""
