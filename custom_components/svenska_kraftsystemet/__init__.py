@@ -116,6 +116,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_create_background_task(
         hass, strategic_reserve_coordinator.async_refresh(), "Karlshamn G2 initial refresh"
     )
+    entry.async_create_background_task(
+        hass,
+        capacity_coordinator.async_refresh(),
+        "Installed capacity initial refresh",
+    )
     return True
 
 
@@ -126,4 +131,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data.get(DOMAIN + "_nuclear", {}).pop(entry.entry_id, None)
         hass.data.get(DOMAIN + "_reactor_generation", {}).pop(entry.entry_id, None)
         hass.data.get(DOMAIN + "_strategic_reserve", {}).pop(entry.entry_id, None)
+        hass.data.get(DOMAIN + "_installed_capacity", {}).pop(entry.entry_id, None)
     return unloaded
