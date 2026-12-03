@@ -113,9 +113,25 @@ def _generation_share(data, name):
 
 
 def _production_minus_consumption(data):
+    # Production and consumption must refer to the same reporting interval.
+    # Fall back to the shared timestamp for older coordinator data.
+    production_time = data.get("production_moment", data.get("moment"))
+    consumption_time = data.get("load_moment", data.get("moment"))
+
+    if (
+        production_time is None
+        or consumption_time is None
+        or production_time != consumption_time
+    ):
+        return None
+
     production = _total_production(data)
     consumption = _number(data.get("load", {}).get("SE"))
-    return _number(production - consumption) if production is not None and consumption is not None else None
+
+    if production is None or consumption is None:
+        return None
+
+    return _number(production - consumption)
 
 
 def _border(data, key, direction):
