@@ -1,12 +1,12 @@
 """ENTSO-E data client for Svenska kraftsystemet.
 
-Select a consistent reporting timestamp, retry transient failures, and preserve
-A01/A03 time-series handling without exposing API credentials in logs.
+Select independent production and consumption reporting timestamps, retry
+transient failures, and preserve A01/A03 time-series handling. Keep group
+caches separate and never mix different timestamps in derived calculations.
 """
 from __future__ import annotations
 
 import asyncio
-from copy import deepcopy
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -26,7 +26,6 @@ RETRY_BASE_DELAY_SECONDS = 2
 REPORTING_STEP = timedelta(minutes=15)
 INITIAL_REPORTING_DELAY = timedelta(minutes=45)
 MAX_REPORTING_AGE = timedelta(hours=6)
-CACHE_MAX_AGE = timedelta(minutes=60)
 SWEDISH_AREAS = ("SE1", "SE2", "SE3", "SE4")
 TRANSIENT_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504, 599})
 
@@ -203,34 +202,7 @@ class EntsoeClient:
     def __init__(self, session: ClientSession, key: str) -> None:
         self._session = session
         self._key = key
-        self._last_complete_data: dict | None = None
-        self._last_complete_at: datetime | None = None
         self._group_cache = EntsoeGroupCache()
-
-    def _use_cached_snapshot(self, now: datetime, reason: str) -> dict | None:
-        """Use a consistent previous snapshot for at most 60 minutes."""
-        if self._last_complete_data is None or self._last_complete_at is None:
-            return None
-        age = now - self._last_complete_at
-        if age < timedelta(0) or age >= CACHE_MAX_AGE:
-            return None
-        cached = deepcopy(self._last_complete_data)
-        cached["using_cached_data"] = True
-        cached["cache_age_minutes"] = round(age.total_seconds() / 60, 1)
-        cached["last_successful_update_utc"] = self._last_complete_at.isoformat()
-        # Re-reading the same reporting timestamp is normal while ENTSO-E
-        # publishes its next interval. Keep actual failure fallbacks visible.
-        log = (
-            _LOGGER.debug
-            if reason == "no newer complete reporting timestamp"
-            else _LOGGER.warning
-        )
-        log(
-            "ENTSO-E incomplete refresh (%s); retaining complete snapshot at %s UTC "
-            "(cached for %.1f minutes)",
-            reason, cached["moment"].isoformat(), cached["cache_age_minutes"],
-        )
-        return cached
 
     async def _request(
         self, *, document: str, period_start: datetime, period_end: datetime,
@@ -286,10 +258,11 @@ class EntsoeClient:
         await self.fetch(document="A65", moment=moment, area="SE3")
 
     async def collect(self) -> dict:
-        """Collect consistent data; retry transient failures without mixing timestamps.
+        """Collect production and load independently; flows remain time-aligned.
 
-        Retry failed datasets selectively. A missing production zone remains absent
-        if all attempts fail, so calculated national production is unavailable.
+        Production and consumption each select the newest valid reporting
+        timestamp and keep an independent 60-minute cache. Flow handling will
+        be separated in a later development stage.
         """
         now = datetime.now(timezone.utc)
         latest = _quarter_floor(now - INITIAL_REPORTING_DELAY)
@@ -328,8 +301,7 @@ class EntsoeClient:
                         return
                     await asyncio.sleep(RETRY_BASE_DELAY_SECONDS * attempt)
 
-        # Queue generation first, then national consumption, then optional regional
-        # consumption and cross-border flows. Only failed requests are retried.
+        # Keep the existing API request plan unchanged for this stage.
         jobs = [load(f"production_{area}", document="A75", area=area)
                 for area in SWEDISH_AREAS]
         jobs.append(load("load_SE", document="A65", area="SE"))
@@ -348,6 +320,9 @@ class EntsoeClient:
                 ",".join(sorted(recovered)),
             )
 
+        # Each candidate is evaluated separately for production and load.
+        # Never combine different SE-zone production timestamps into a
+        # national generation snapshot.
         snapshots = []
         for candidate in candidates:
             production: dict[str, dict[str, float | None]] = {}
@@ -366,46 +341,72 @@ class EntsoeClient:
                 )
             snapshots.append((candidate, production, consumption))
 
-        selected = next((s for s in snapshots
-                         if generation_snapshot_complete(s[1])
-                         and s[2]["SE"] is not None), None)
-        if selected is None:
-            partial = [s for s in snapshots
-                       if s[2]["SE"] is not None and s[1]]
-            if partial:
-                selected = max(partial, key=lambda s: (len(s[1]), s[0]))
-        if selected is None:
-            selected = next((s for s in snapshots
-                             if s[1] or any(v is not None for v in s[2].values())), None)
-        if selected is None:
+        # Production is verified from all four zones and the four main
+        # generation groups, regardless of national consumption availability.
+        production_candidate = next(
+            (s for s in snapshots if generation_snapshot_complete(s[1])), None
+        )
+        # National consumption has its own independent validity criterion.
+        load_candidate = next(
+            (s for s in snapshots if s[2]["SE"] is not None), None
+        )
+
+        # Resolve against independent caches. Invalid input cannot renew the
+        # verified timestamp; a cached snapshot expires after 60 minutes.
+        checked_at = datetime.now(timezone.utc)
+        production_result = self._group_cache.resolve(
+            "production",
+            production_candidate[1] if production_candidate else {},
+            production_candidate[0] if production_candidate else latest,
+            checked_at,
+            valid=production_candidate is not None,
+        )
+        load_result = self._group_cache.resolve(
+            "consumption",
+            load_candidate[2] if load_candidate else {},
+            load_candidate[0] if load_candidate else latest,
+            checked_at,
+            valid=load_candidate is not None,
+        )
+
+        production = production_result["values"] if production_result else {}
+        consumption = load_result["values"] if load_result else {}
+        production_moment = production_result["moment"] if production_result else None
+        load_moment = load_result["moment"] if load_result else None
+
+        # The legacy moment is retained for existing sensors. It is not a
+        # substitute for the two group-specific reporting timestamps.
+        chosen = production_moment or load_moment
+        if chosen is None:
             if request_errors:
                 _LOGGER.warning(
-                    "ENTSO-E returned no usable data; failed requests: %s",
-                    ", ".join(f"{key} ({reason})" for key, reason in sorted(request_errors.items())),
+                    "ENTSO-E returned no usable production or consumption data; "
+                    "failed requests: %s",
+                    ", ".join(
+                        f"{key} ({reason})"
+                        for key, reason in sorted(request_errors.items())
+                    ),
                 )
-            cached = self._use_cached_snapshot(datetime.now(timezone.utc), "no usable datasets")
-            if cached is not None:
-                return cached
-            raise EntsoeAPIError("No production or consumption data available within six hours")
+            raise EntsoeAPIError(
+                "No verified production or national consumption data available"
+            )
 
-        chosen, production, consumption = selected
         errors = list(request_errors)
+        if production_result is None:
+            errors.append("production_unavailable")
+        if load_result is None:
+            errors.append("load_SE_unavailable")
         for area in SWEDISH_AREAS:
             if area not in production and f"production_{area}" not in errors:
                 errors.append(f"production_{area}_missing_at_timestamp")
-        for area, value in consumption.items():
-            if value is None and f"load_{area}" not in errors:
+        for area in (*SWEDISH_AREAS, "SE"):
+            if consumption.get(area) is None and f"load_{area}" not in errors:
                 errors.append(f"load_{area}_missing_at_timestamp")
 
-        data = {
-            "moment": chosen,
-            "production_moment": chosen,
-            "load_moment": chosen,
-            "production": production,
-            "load": consumption,
-            "flows": {},
-            "errors": errors,
-        }
+        # Stage 1B retains the previous flow behavior: take readings at the
+        # legacy reporting timestamp without borrowing values from other
+        # timestamps. Independent flow cache is the next stage.
+        flows: dict[str, dict[str, float | None]] = {}
         for area, country in BORDERS:
             key = f"{area}_{country}"
             pair: dict[str, float | None] = {}
@@ -416,86 +417,61 @@ class EntsoeClient:
                 pair[direction] = value
                 if value is None and request_key not in errors:
                     errors.append(f"{request_key}_missing_at_timestamp")
-            data["flows"][key] = pair
+            flows[key] = pair
 
-        if len(production) < len(SWEDISH_AREAS):
+        if not production_result:
             _LOGGER.warning(
-                "ENTSO-E partial generation snapshot at %s UTC: available zones %s; "
-                "missing zones %s; national load available=%s; failed API requests=%s",
-                chosen.isoformat(),
-                ",".join(sorted(production)) or "none",
-                ",".join(area for area in SWEDISH_AREAS if area not in production),
-                consumption["SE"] is not None,
-                ",".join(
-                    f"{key} ({reason})"
-                    for key, reason in sorted(request_errors.items())
-                ) or "none",
+                "ENTSO-E verified generation unavailable; national load available=%s",
+                bool(load_result),
             )
-        elif request_errors:
+        elif not load_result:
+            _LOGGER.warning(
+                "ENTSO-E verified national load unavailable; generation available at %s",
+                production_moment.isoformat(),
+            )
+        elif production_moment != load_moment:
             _LOGGER.debug(
-                "ENTSO-E data loaded at %s UTC; failed optional requests: %s",
-                chosen.isoformat(), ",".join(sorted(request_errors)),
-            )
-        # A response can contain all four zones yet lack whole major
-        # production groups. Never cache such a misleading total.
-        missing_groups = missing_generation_groups(production)
-        if len(production) == len(SWEDISH_AREAS) and missing_groups:
-            _LOGGER.warning(
-                "ENTSO-E generation snapshot incomplete at %s UTC: "
-                "missing national groups %s; withholding calculated totals",
-                chosen.isoformat(), ",".join(missing_groups),
+                "ENTSO-E production and load refer to different reporting times: %s / %s",
+                production_moment.isoformat(), load_moment.isoformat(),
             )
 
-        complete = (generation_snapshot_complete(production)
-                    and consumption["SE"] is not None)
-        if complete:
-            checked_at = datetime.now(timezone.utc)
-            # A complete reporting timestamp counts as new only when it is
-            # strictly newer than the last accepted timestamp. Re-reading the
-            # same or an older timestamp must NEVER extend the cache lifetime.
-            if (self._last_complete_data is None
-                    or chosen > self._last_complete_data["moment"]):
-                self._last_complete_data = deepcopy(data)
-                self._last_complete_at = checked_at
-                data["using_cached_data"] = False
-                data["cache_age_minutes"] = 0
-                data["last_successful_update_utc"] = checked_at.isoformat()
-                return data
+        # Legacy metadata describes the combined result. Group-specific
+        # metadata must be used to distinguish cached vs. fresh values.
+        group_results = (production_result, load_result)
+        cached_groups = [r for r in group_results if r and r["using_cached_data"]]
+        ages = [r["cache_age_minutes"] for r in cached_groups]
+        verified_times = [r["last_successful_update_utc"]
+                          for r in group_results if r is not None]
 
-            cached = self._use_cached_snapshot(
-                checked_at, "no newer complete reporting timestamp"
-            )
-            if cached is not None:
-                return cached
-
-            # This is a valid historical snapshot, but it has not advanced
-            # for at least 60 minutes. Do not publish it as fresh live data.
-            # Invalidate every value together to avoid mixing timestamps.
-            age = checked_at - self._last_complete_at
-            _LOGGER.warning(
-                "ENTSO-E complete reporting timestamp has not advanced for %.1f "
-                "minutes; expired snapshot at %s UTC will not be reused",
-                age.total_seconds() / 60,
-                self._last_complete_data["moment"].isoformat(),
-            )
-            data["production"] = {}
-            data["load"] = {}
-            data["flows"] = {}
-            data["using_cached_data"] = False
-            data["cache_age_minutes"] = round(age.total_seconds() / 60, 1)
-            data["cache_expired"] = True
-            data["last_successful_update_utc"] = self._last_complete_at.isoformat()
-            return data
-
-        # Keep the last complete snapshot even if ENTSO-E returned a partial
-        # successful response; never merge it with newer incomplete readings.
-        cached = self._use_cached_snapshot(datetime.now(timezone.utc), "incomplete generation or national load")
-        if cached is not None:
-            return cached
-
-        data["using_cached_data"] = False
-        data["cache_age_minutes"] = 0
-        data["last_successful_update_utc"] = (
-            self._last_complete_at.isoformat() if self._last_complete_at else None
-        )
-        return data
+        return {
+            "moment": chosen,
+            "production_moment": production_moment,
+            "load_moment": load_moment,
+            "production": production,
+            "load": consumption,
+            "flows": flows,
+            "errors": errors,
+            "using_cached_data": bool(cached_groups),
+            "cache_age_minutes": max(ages, default=0.0),
+            "last_successful_update_utc": max(verified_times, default=None),
+            "production_using_cached_data": (
+                production_result["using_cached_data"] if production_result else False
+            ),
+            "production_cache_age_minutes": (
+                production_result["cache_age_minutes"] if production_result else None
+            ),
+            "production_last_successful_update_utc": (
+                production_result["last_successful_update_utc"]
+                if production_result else None
+            ),
+            "load_using_cached_data": (
+                load_result["using_cached_data"] if load_result else False
+            ),
+            "load_cache_age_minutes": (
+                load_result["cache_age_minutes"] if load_result else None
+            ),
+            "load_last_successful_update_utc": (
+                load_result["last_successful_update_utc"]
+                if load_result else None
+            ),
+        }
