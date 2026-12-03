@@ -4,7 +4,7 @@ Ett nytt, fristående Home Assistant-kort för **Svenska kraftsystemet v0.1.18**
 
 ## Installation
 
-Installera [custom:button-card](https://github.com/custom-cards/button-card) och använd Svenska kraftsystemet **	v0.1.18 eller senare** med dess nio nya ENTSO-E 14.1.B-sensorer. I Home Assistant, skapa ett **Manuellt kort** och klistra in hela [installed-capacity-dashboard.yaml](installed-capacity-dashboard.yaml). Kontrollera eventuella lokalt ändrade entity-ID.
+Installera [custom:button-card](https://github.com/custom-cards/button-card) och använd Svenska kraftsystemet **v0.1.18 eller senare** med dess nio nya ENTSO-E 14.1.B-sensorer. I Home Assistant, skapa ett **Manuellt kort** och klistra in hela [installed-capacity-dashboard.yaml](installed-capacity-dashboard.yaml). Kontrollera eventuella lokalt ändrade entity-ID.
 
 ## Visade värden
 
