@@ -35,6 +35,36 @@ custom_fields:
       const getEntity = (slug, suffix) => states[`sensor.${slug}_${suffix}`]
         || states[`sensor.${slug}_${suffix}_${slug}`];
       const read = (slug, suffix) => getEntity(slug, suffix)?.state;
+      const entityId = (slug, suffix) => getEntity(slug, suffix)?.entity_id || '';
+      // A clickable field opens its own sensor, not the entire reactor card.
+      // Unknown entity IDs are never invented; unregistered sensors stay plain text.
+      const clickable = (id, cssClass, content, title='Visa historik och sensorattribut') =>
+        id ? `<span class="${cssClass} np-click" data-np-entity="${safe(id)}" role="button" tabindex="0" title="${safe(title)}">${content}</span>`
+           : `<span class="${cssClass}">${content}</span>`;
+      // Attach one delegated listener to the rendered card. Keep the existing
+      // Nord Pool link independent and usable. Mobile taps and keyboard work.
+      this.updateComplete.then(() => {
+        const wrapper = this.shadowRoot?.querySelector('.np-wrap');
+        if (!wrapper || wrapper.__npMoreInfoReady) return;
+        wrapper.__npMoreInfoReady = true;
+        const activate = (event) => {
+          const target = event.target?.closest?.('[data-np-entity]');
+          if (!target || !wrapper.contains(target)) return;
+          const id = target.getAttribute('data-np-entity');
+          if (!id) return;
+          event.stopPropagation();
+          this.dispatchEvent(new CustomEvent('hass-more-info', {
+            detail: {entityId: id}, bubbles: true, composed: true
+          }));
+        };
+        wrapper.addEventListener('pointerup', activate);
+        wrapper.addEventListener('keydown', (event) => {
+          if ((event.key === 'Enter' || event.key === ' ') && event.target?.closest?.('[data-np-entity]')) {
+            event.preventDefault();
+            activate(event);
+          }
+        });
+      });
       const number = (value) => {
         if (value === undefined || value === null || ['unknown','unavailable','none',''].includes(String(value).toLowerCase())) return null;
         const n = Number(value);
@@ -77,6 +107,9 @@ custom_fields:
         const actualPct = actual !== null && installed !== null && installed > 0
           ? 100 * actual / installed : null;
         const fill = actualPct === null ? 0 : Math.max(0, Math.min(100, actualPct));
+        const actualId = entityId(r.slug, 'aktuell_produktion');
+        const installedId = entityId(r.slug, 'installerad_effekt');
+        const unavailableId = entityId(r.slug, 'otillganglig_effekt');
         const statusEntity = getEntity(r.slug, 'driftstatus');
         const status = statusEntity?.state || '';
         const attrs = statusEntity?.attributes || {};
@@ -94,18 +127,17 @@ custom_fields:
         const reason = isOutage ? (attrs.reason || '') : '';
         const link = isOutage && typeof attrs.message_url === 'string' && attrs.message_url.startsWith('https://umm.nordpoolgroup.com/') ? attrs.message_url : '';
         const statusClass = isOutage ? ' np-outage' : '';
-        const production = `<div class="np-reading"><strong>${fmt(actual)}</strong><span>MW faktisk produktion</span><em>${actualPct === null ? '—' : actualPct.toLocaleString('sv-SE', {maximumFractionDigits:1}) + ' %'}</em></div>
-          <div class="np-bar"><div style="width:${fill}%;background:${actual === null ? '#607897' : '#2874b9'}"></div></div>
+        const production = `<div class="np-reading">${clickable(actualId,'np-actual',`<strong>${fmt(actual)}</strong><span>MW faktisk produktion</span>`, 'Visa uppmätt produktion och historik')}${clickable(actualId,'np-percent',`<em>${actualPct === null ? '—' : actualPct.toLocaleString('sv-SE', {maximumFractionDigits:1}) + ' %'}</em>`, 'Visa produktionen bakom beräknad procent')}</div>
+          <div class="np-bar np-click" ${actualId ? `data-np-entity="${safe(actualId)}" role="button" tabindex="0" title="Visa produktionshistorik"` : ''}><div style="width:${fill}%;background:${actual === null ? '#607897' : '#2874b9'}"></div></div>
           <div class="np-smallnote">${actual === null ? 'Produktionsvärde saknas' : safe(actualSource) + (measuredAt ? ' · Mätt ' + safe(measuredAt) : '')}</div>`;
-        const capacity = `<div class="np-quiet"><span>Tillgänglig effekt (UMM)</span><strong>${fmt(available)} MW</strong></div>
-          ${isOutage ? `<div class="np-minor">Otillgänglig effekt <strong>${fmt(unavailable)} MW</strong></div>` : ''}`;
+        const capacity = isOutage ? `<div class="np-minor np-unavailable">${clickable(unavailableId,'np-capacity-link',`Otillgänglig effekt (UMM) <strong>${fmt(unavailable)} MW</strong>`, 'Visa otillgänglig effekt och historik')}</div>` : '';
         const outage = isOutage ? `<div class="np-info">${safe(reason || 'Driftmeddelande publicerat')}
             ${ends ? `<div class="np-end">Beräknat slut: ${safe(ends)}</div>` : ''}
             ${link ? `<a class="np-link" href="${safe(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()">Öppna Nord Pool-meddelande ↗</a>` : ''}
           </div>` : '';
         return `<div class="np-reactor${statusClass}" style="--np-accent:${color}">
-          <div class="np-top"><span class="np-name">${safe(r.name)}</span><span class="np-dot" style="background:${color}"></span></div>
-          <div class="np-subline"><span style="color:${color}">${safe(stateLabel)}</span><strong>${fmt(installed)} MW installerat</strong></div>
+          <div class="np-top">${clickable(actualId,'np-name',safe(r.name),'Visa reaktorns uppmätta produktion')}<span class="np-dot" style="background:${color}"></span></div>
+          <div class="np-subline">${clickable(statusEntity?.entity_id,'np-status',`<span style="color:${color}">${safe(stateLabel)}</span>`, 'Visa driftstatus och UMM-attribut')}${clickable(installedId,'np-installed',`<strong>${fmt(installed)} MW installerat</strong>`, 'Visa installerad effekt och historik')}</div>
           ${production}
           ${capacity}
           ${outage}
@@ -128,6 +160,12 @@ custom_fields:
           .np-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:9px}
           .np-reactor{background:rgba(188,216,247,0.42);border:1px solid rgba(255,255,255,0.55);border-radius:13px;padding:12px 13px;min-width:0;box-shadow:0 4px 16px rgba(38,76,132,0.09),inset 0 1px 0 rgba(255,255,255,0.28);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
           .np-outage{background:rgba(218,235,255,0.59);border-left:3px solid var(--np-accent)}
+          .np-click{cursor:pointer;touch-action:manipulation}
+          .np-click:hover{filter:brightness(1.055)}
+          .np-click:focus-visible{outline:2px solid #174b8f;outline-offset:3px;border-radius:4px}
+          .np-actual{display:inline-flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+          .np-total-link{display:inline-flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+          .np-percent{margin-left:auto}
           .np-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
           .np-name{font-size:15px;font-weight:770}
           .np-dot{min-width:9px;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 3px #254c7718}
@@ -144,6 +182,7 @@ custom_fields:
           .np-bar>div{height:100%;border-radius:99px;transition:width .3s}
           .np-minor{display:flex;justify-content:space-between;gap:8px;color:#50698a;font-size:11px}
           .np-minor strong{color:#1e3d65;font-weight:750}
+          .np-unavailable{margin-top:11px;padding-top:8px;border-top:1px solid #c8d9ee}
           .np-info{border-top:1px solid #c8d9ee;margin-top:10px;padding-top:8px;font-size:11px;line-height:1.45;color:#254567}
           .np-end{color:#80500b;font-weight:700;margin-top:5px}
           .np-link{display:inline-block;color:#075caa;text-decoration:underline;text-underline-offset:2px;margin-top:5px;font-weight:700;cursor:pointer;pointer-events:auto;position:relative;z-index:2;touch-action:manipulation}
@@ -151,12 +190,12 @@ custom_fields:
           @media(max-width:480px){.np-wrap{padding:13px}.np-heading{font-size:21px}.np-total strong{font-size:29px}}
         </style>
         <div class="np-header"><div><div class="np-kicker">Svenska kraftsystemet</div><div class="np-heading">Svensk kärnkraft ⚡</div></div><div class="np-source">Vattenfall · OKG · Nord Pool UMM</div></div>
-        <div class="np-total"><strong>${fmt(generationTotal)} MW</strong><span>faktisk produktion totalt</span></div>
+        <div class="np-total">${clickable(states['sensor.svensk_karnkraft_aktuell_produktion_totalt']?.entity_id || states['sensor.svensk_karnkraft_svensk_karnkraft_aktuell_produktion_totalt']?.entity_id || '', 'np-total-link', `<strong>${fmt(generationTotal)} MW</strong><span>faktisk produktion totalt</span>`, 'Visa total uppmätt kärnkraftsproduktion')}</div>
         <div class="np-sub">${generationPct === null ? "Samtliga sex produktionsvärden krävs för totalsumman" : generationPct.toLocaleString("sv-SE", {maximumFractionDigits:1}) + " % av " + fmt(total) + " MW installerad effekt"}</div>
         <div class="np-sub">Sex reaktorer · uppmätt produktion och rapporterad driftinformation</div>
         ${section('Forsmark',0,3)}
         ${section('Ringhals',3,5)}
         ${section('Oskarshamn',5,6)}
-        <div class="np-foot">Faktisk produktion kommer från Vattenfall och OKG. Installerad och tillgänglig effekt samt driftmeddelanden kommer från Nord Pool UMM. Saknad mätning visas som — (0 MW visas som 0). Tider visas i svensk tid.</div>
+        <div class="np-foot">Faktisk produktion kommer från Vattenfall och OKG. Installerad effekt kommer från publicerade referensvärden eller Nord Pool UMM. Otillgänglig effekt och driftmeddelanden hämtas från Nord Pool UMM. Saknad mätning visas som — (0 MW visas som 0). Tider visas i svensk tid.</div>
       </div>`;
     ]]]

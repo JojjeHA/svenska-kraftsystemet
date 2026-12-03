@@ -70,16 +70,43 @@ custom_fields:
       const balanceLabel = balance === null ? 'Ingen aktuell balansuppgift' : balance > 0 ? 'Överskott i jämförelsen' : balance < 0 ? 'Underskott i jämförelsen' : 'Produktion och förbrukning lika';
       const balanceColor = balance === null ? '#587493' : balance < 0 ? '#a84a26' : '#167e66';
       // A reported generation/consumption comparison is NOT a grid security forecast.
+      // More-info for each displayed sensor. Events are attached after
+      // button-card renders the HTML and rebound only if the wrapper changes.
+      // This also works for mobile pointer input and keyboard activation.
+      this.updateComplete.then(() => {
+        const wrapper = this.shadowRoot?.querySelector('.se-wrap');
+        if (!wrapper || wrapper.__seMoreInfoReady) return;
+        wrapper.__seMoreInfoReady = true;
+        const activate = (event) => {
+          const target = event.target?.closest?.('[data-se-entity]');
+          if (!target || !wrapper.contains(target)) return false;
+          const entityId = target.getAttribute('data-se-entity');
+          if (!entityId) return false;
+          event.stopPropagation();
+          this.dispatchEvent(new CustomEvent('hass-more-info', {
+            detail: {entityId}, bubbles: true, composed: true
+          }));
+          return true;
+        };
+        wrapper.addEventListener('pointerup', activate);
+        wrapper.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          if (event.target?.closest?.('[data-se-entity]')) {
+            event.preventDefault();
+            activate(event);
+          }
+        });
+      });
       const bars = groups.map(g => {
         const share = value(g.share), production = value(g.mw);
         const width = share === null ? 0 : Math.max(0, Math.min(100, share));
         return `<div class="se-group">
-          <div class="se-group-head"><span class="se-group-name"><i style="background:${g.color}"></i>${g.name}</span>
-            <span class="se-group-nums"><b>${mw(production)}</b><em>${share === null ? '—' : fixed(share) + ' %'}</em></span></div>
-          <div class="se-track"><div style="width:${width}%;background:${g.color}"></div></div>
+          <div class="se-group-head"><span class="se-group-name se-click" data-se-entity="${g.mw}" role="button" tabindex="0" title="Visa historik för ${g.name}"><i style="background:${g.color}"></i>${g.name}</span>
+            <span class="se-group-nums"><b class="se-click" data-se-entity="${g.mw}" role="button" tabindex="0" title="Visa produktionshistorik">${mw(production)}</b><em class="se-click" data-se-entity="${g.share}" role="button" tabindex="0" title="Visa andelens historik">${share === null ? '—' : fixed(share) + ' %'}</em></span></div>
+          <div class="se-track se-click" data-se-entity="${g.share}" role="button" tabindex="0" title="Visa andelens historik"><div style="width:${width}%;background:${g.color}"></div></div>
         </div>`;
       }).join('');
-      const metric = (label, display, note='', css='') => `<div class="se-metric ${css}">
+      const metric = (label, display, entityId, note='', css='') => `<div class="se-metric se-click ${css}" data-se-entity="${entityId}" role="button" tabindex="0" title="Visa historik och sensorattribut: ${label}">
         <div class="se-metric-label">${label}</div><div class="se-metric-value">${display}</div>
         ${note ? `<div class="se-metric-note">${note}</div>` : ''}</div>`;
       // Nordic frequency dial: SVK-inspired arc, dashed radial guides and angled labels.
@@ -149,6 +176,9 @@ custom_fields:
           .se-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:9px}
           .se-metric{background:rgba(188,216,247,.42);border:1px solid rgba(255,255,255,.55);border-radius:13px;padding:13px 14px;min-width:0;box-shadow:0 4px 16px rgba(38,76,132,.08)}
           .se-metric-label{font-size:11px;font-weight:750;color:#304e73}.se-metric-value{font-size:23px;font-weight:800;letter-spacing:-.5px;margin-top:8px;white-space:nowrap}
+          .se-click{cursor:pointer;touch-action:manipulation}
+          .se-click:hover{filter:brightness(1.035)}
+          .se-click:focus-visible{outline:2px solid #174b8f;outline-offset:3px}
           .se-metric-note{font-size:10px;line-height:1.35;color:#4f6b8d;margin-top:4px}.se-balance .se-metric-value{color:#19375d}
           .se-duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:9px}
           .se-frequency{display:flex;flex-direction:column;justify-content:center;align-items:center}.se-freq-note{font-size:10px;color:#4c698b;text-align:center;margin-top:-3px}
@@ -156,20 +186,20 @@ custom_fields:
           @media(max-width:480px){.se-wrap{padding:13px}.se-title{font-size:21px}.se-hero strong{font-size:29px}.se-metric-value{font-size:21px}}
         </style>
         <div class="se-head"><div><div class="se-kicker">Svenska kraftsystemet</div><div class="se-title">Sveriges elsystem ⚡</div></div><div class="se-source">ENTSO-E · Fingrid</div></div>
-        <div class="se-hero"><strong>${mw(total)}</strong><span>rapporterad elproduktion</span></div>
+        <div class="se-hero"><strong class="se-click" data-se-entity="${ids.total}" role="button" tabindex="0" title="Visa total produktion och historik">${mw(total)}</strong><span>rapporterad elproduktion</span></div>
         <div class="se-sub">Sveriges produktion, förbrukning och kraftflöden · rapporterade mätvärden</div>
         <div class="se-section"><div class="se-section-name">Elproduktion per kraftslag</div><div class="se-panel"><div class="se-groups">${bars}</div><div class="se-sub" style="margin-top:10px">Andel av rapporterad produktion. Saknade värden visas som —.</div></div></div>
         <div class="se-section"><div class="se-section-name">Sveriges elbalans</div><div class="se-metrics">
-          ${metric('Rapporterad produktion',mw(total))}
-          ${metric('Elförbrukning Sverige',mw(consumption))}
-          ${metric('Produktion − förbrukning',signed(balance),balanceLabel, 'se-balance')}
+          ${metric('Rapporterad produktion',mw(total),ids.total)}
+          ${metric('Elförbrukning Sverige',mw(consumption),ids.consumption)}
+          ${metric('Produktion − förbrukning',signed(balance),ids.balance,balanceLabel, 'se-balance')}
         </div></div>
         <div class="se-section"><div class="se-section-name">Import och export</div><div class="se-metrics">
-          ${metric('Import',mw(imports))}
-          ${metric('Export',mw(exports))}
-          ${metric('Nettoexport',signed(net),net===null?'Saknad flödesuppgift':net<0?'Negativt värde = nettoimport':net>0?'Positivt värde = nettoexport':'Ut- och inflöde lika')}
+          ${metric('Import',mw(imports),ids.imports)}
+          ${metric('Export',mw(exports),ids.exports)}
+          ${metric('Nettoexport',signed(net),ids.net,net===null?'Saknad flödesuppgift':net<0?'Negativt värde = nettoimport':net>0?'Positivt värde = nettoexport':'Ut- och inflöde lika')}
         </div></div>
-        <div class="se-section"><div class="se-section-name">Nordisk nätfrekvens</div><div class="se-panel se-frequency">${freqSvg}<div class="se-freq-note">Fingrid · ${timeLabel ? 'senaste mätning ' + timeLabel : 'mättid saknas'}</div></div></div>
+        <div class="se-section"><div class="se-section-name">Nordisk nätfrekvens</div><div class="se-panel se-frequency se-click" data-se-entity="${ids.frequency}" role="button" tabindex="0" title="Visa nätfrekvensens historik">${freqSvg}<div class="se-freq-note">Fingrid · ${timeLabel ? 'senaste mätning ' + timeLabel : 'mättid saknas'}</div></div></div>
         <div class="se-foot">Kraftslag, elbalans och flöden bygger på rapporterad ENTSO-E-data och kan vara fördröjda eller ofullständiga. Produktion minus förbrukning är inte en prognos för effektbrist. Frekvensvärdet kommer från Fingrid. Okända mätvärden ersätts aldrig med 0.</div>
       </div>`;
     ]]]
