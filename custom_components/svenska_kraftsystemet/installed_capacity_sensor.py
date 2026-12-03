@@ -82,5 +82,8 @@ class InstalledCapacitySensor(CoordinatorEntity[InstalledCapacityCoordinator], S
             ),
             "capacity_scope": "reported_units_only",
             "complete_national_capacity": False,
+            "using_cached_data": data.get("using_cached_data", False),
+            "cache_age_hours": data.get("cache_age_hours"),
+            "last_successful_update_utc": data.get("last_successful_update_utc"),
             "disclaimer": DISCLAIMER,
         }
