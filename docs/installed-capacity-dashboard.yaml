@@ -1,0 +1,144 @@
+type: custom:button-card
+name: Nyttjandegrad av installerad effekt
+show_name: false
+show_icon: false
+show_state: false
+tap_action:
+  action: none
+hold_action:
+  action: none
+triggers_update: all
+styles:
+  card:
+    - padding: 0
+    - pointer-events: auto
+    - border-radius: 22px
+    - overflow: hidden
+    - background: 'linear-gradient(140deg, #bddcf8 0%, #89b5ee 55%, #729be8 100%)'
+    - border: 1px solid rgba(255,255,255,0.36)
+    - box-shadow: 0 8px 28px rgba(24,63,125,0.16)
+  grid:
+    - grid-template-areas: '"main"'
+    - grid-template-columns: 1fr
+    - grid-template-rows: auto
+  custom_fields:
+    main:
+      - width: 100%
+      - text-align: left
+      - white-space: normal
+      - overflow: visible
+      - pointer-events: auto
+custom_fields:
+  main: |
+    [[[
+      // Independent national capacity comparison; no import/export values.
+      // All percentages are sensor values, not calculated from rounded display values.
+      const p = 'sensor.sveriges_elsystem_';
+      const idTotal = p + 'rapporterad_installerad_effekt_sverige_totalt';
+      const rows = [
+        {label:'Kärnkraft', color:'#8064ce', production:p+'rapporterad_produktion_karnkraft_totalt', capacity:p+'rapporterad_installerad_effekt_karnkraft', utilization:p+'nyttjandegrad_av_installerad_effekt_karnkraft'},
+        {label:'Vattenkraft', color:'#247cc9', production:p+'rapporterad_produktion_vattenkraft_totalt', capacity:p+'rapporterad_installerad_effekt_vattenkraft', utilization:p+'nyttjandegrad_av_installerad_effekt_vattenkraft'},
+        {label:'Vindkraft', color:'#188f75', production:p+'rapporterad_produktion_vindkraft_totalt', capacity:p+'rapporterad_installerad_effekt_vindkraft', utilization:p+'nyttjandegrad_av_installerad_effekt_vindkraft'},
+        {label:'Övrig produktion', color:'#ae700f', production:p+'rapporterad_produktion_ovrig_totalt', capacity:p+'rapporterad_installerad_effekt_ovrig_produktion', utilization:p+'nyttjandegrad_av_installerad_effekt_ovrig_produktion'}
+      ];
+      const value = (id) => {
+        const raw = states[id]?.state;
+        if (raw === undefined || raw === null || ['unknown','unavailable','none',''].includes(String(raw).toLowerCase())) return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      };
+      const formatted = (n, decimals=0) => n === null ? '—' : n.toLocaleString('sv-SE', {minimumFractionDigits:decimals, maximumFractionDigits:decimals});
+      const mw = n => n === null ? '— MW' : formatted(n) + ' MW';
+      const totalCapacity = value(idTotal);
+      const totalAttrs = states[idTotal]?.attributes || {};
+      const year = totalAttrs.reporting_year;
+      const units = totalAttrs.reported_unit_count;
+      const yearLabel = Number.isInteger(Number(year)) && Number(year) > 2000 ? String(year) : '—';
+      const unitLabel = typeof units === 'number' && Number.isFinite(units) ? formatted(units) : '—';
+      const productionMoment = states[p+'summa_rapporterad_produktion']?.attributes?.data_time_utc;
+      const localTime = (raw) => {
+        if (!raw) return '—';
+        const date = new Date(raw);
+        return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('sv-SE', {timeZone:'Europe/Stockholm', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+      };
+      // Same event delegation pattern as the existing grid dashboard.
+      this.updateComplete.then(() => {
+        const wrapper = this.shadowRoot?.querySelector('.ic-wrap');
+        if (!wrapper || wrapper.__icMoreInfoReady) return;
+        wrapper.__icMoreInfoReady = true;
+        const activate = (event) => {
+          const target = event.target?.closest?.('[data-ic-entity]');
+          if (!target || !wrapper.contains(target)) return;
+          const entityId = target.getAttribute('data-ic-entity');
+          if (!entityId || !states[entityId]) return;
+          event.stopPropagation();
+          this.dispatchEvent(new CustomEvent('hass-more-info', {
+            detail: {entityId}, bubbles: true, composed: true
+          }));
+        };
+        wrapper.addEventListener('pointerup', activate);
+        wrapper.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          if (event.target?.closest?.('[data-ic-entity]')) {
+            event.preventDefault();
+            activate(event);
+          }
+        });
+      });
+      const cards = rows.map(r => {
+        const production = value(r.production);
+        const capacity = value(r.capacity);
+        const utilization = value(r.utilization);
+        const width = utilization === null ? 0 : Math.max(0, Math.min(100, utilization));
+        const beyond = utilization !== null && utilization > 100;
+        return `<div class="ic-item">
+          <div class="ic-item-title"><span class="ic-item-name"><i style="background:${r.color}"></i>${r.label}</span><span class="ic-percent ic-click" role="button" tabindex="0" data-ic-entity="${r.utilization}" title="Visa nyttjandegradens historik">${utilization === null ? '—' : formatted(utilization, 1) + ' %'}</span></div>
+          <div class="ic-values">
+            <div class="ic-value ic-click" role="button" tabindex="0" data-ic-entity="${r.production}" title="Visa rapporterad produktion"><span>Rapporterad produktion</span><strong>${mw(production)}</strong></div>
+            <div class="ic-value ic-click" role="button" tabindex="0" data-ic-entity="${r.capacity}" title="Visa rapporterad installerad effekt"><span>Rapporterad installerad effekt</span><strong>${mw(capacity)}</strong></div>
+          </div>
+          <div class="ic-bar ic-click" role="button" tabindex="0" data-ic-entity="${r.utilization}" title="Visa nyttjandegradens historik"><div style="width:${width}%;background:${beyond ? '#b76516' : r.color}"></div></div>
+          ${beyond ? '<div class="ic-alert">Över 100 % – det rapporterade kapacitetsunderlaget kan vara ofullständigt.</div>' : ''}
+        </div>`;
+      }).join('');
+      return `<div class="ic-wrap">
+        <style>
+          .ic-wrap{font-family:inherit;color:#172c4e;padding:18px;box-sizing:border-box}
+          .ic-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+          .ic-kicker{font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#345780;font-weight:750;margin-bottom:4px}
+          .ic-title{font-size:23px;font-weight:800;letter-spacing:-.5px;line-height:1.2}
+          .ic-source{font-size:10px;color:#2e527d;border:1px solid #ffffffa0;border-radius:99px;padding:6px 9px;background:#ffffff49}
+          .ic-sub{color:#405f84;font-size:11px;line-height:1.5;margin-top:8px}
+          .ic-total{margin:14px 0 3px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+          .ic-total strong{font-size:32px;font-weight:800;letter-spacing:-.7px}
+          .ic-total span{font-size:12px;color:#304e73}
+          .ic-meta{font-size:10px;color:#486484}
+          .ic-section{margin-top:19px;font-size:11px;text-transform:uppercase;letter-spacing:1.4px;font-weight:750;color:#2c527f;padding-bottom:7px;border-bottom:1px solid #ffffff8a;margin-bottom:9px}
+          .ic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}
+          .ic-item{background:rgba(188,216,247,.42);border:1px solid rgba(255,255,255,.55);border-radius:13px;padding:13px 15px;box-shadow:0 4px 16px rgba(38,76,132,.09),inset 0 1px 0 rgba(255,255,255,.28);min-width:0}
+          .ic-item-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+          .ic-item-name{font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px}
+          .ic-item-name i{height:10px;width:10px;border-radius:50%;display:inline-block}
+          .ic-percent{font-size:22px;font-weight:800;color:#19375d}
+          .ic-values{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}
+          .ic-value{display:flex;flex-direction:column;gap:4px;min-width:0}
+          .ic-value span{font-size:10px;color:#4f6b8d;line-height:1.25}
+          .ic-value strong{font-size:15px;color:#19375d;white-space:nowrap}
+          .ic-bar{height:9px;background:#b8cce7;border-radius:99px;overflow:hidden;margin-top:12px}
+          .ic-bar>div{height:100%;border-radius:99px;transition:width .4s}
+          .ic-alert{font-size:10px;color:#925117;line-height:1.35;margin-top:7px}
+          .ic-click{cursor:pointer;touch-action:manipulation;border-radius:5px}
+          .ic-click:hover{filter:brightness(.91);text-decoration:underline;text-underline-offset:2px}
+          .ic-click:focus-visible{outline:2px solid #1759a8;outline-offset:3px}
+          .ic-foot{font-size:10px;line-height:1.5;color:#365982;border-top:1px solid #ffffff91;padding-top:10px;margin-top:16px}
+          @media(max-width:480px){.ic-wrap{padding:13px}.ic-title{font-size:21px}.ic-total strong{font-size:28px}.ic-value strong{font-size:13px}}
+        </style>
+        <div class="ic-head"><div><div class="ic-kicker">Svenska kraftsystemet</div><div class="ic-title">Nyttjandegrad av installerad effekt ⚡</div></div><div class="ic-source">ENTSO-E 14.1.B</div></div>
+        <div class="ic-total ic-click" data-ic-entity="${idTotal}" role="button" tabindex="0" title="Visa installerad effekt och attribut"><strong>${mw(totalCapacity)}</strong><span>rapporterad installerad effekt i Sverige</span></div>
+        <div class="ic-meta">Rapporteringsår: ${yearLabel} · Rapporterade produktionsenheter: ${unitLabel}</div>
+        <div class="ic-section">Nyttjandegrad per kraftslag</div>
+        <div class="ic-grid">${cards}</div>
+        <div class="ic-sub">Nyttjandegrad = rapporterad produktion ÷ rapporterad installerad effekt × 100. Produktionens senaste rapporteringstid: ${localTime(productionMoment)} (svensk tid).</div>
+        <div class="ic-foot">Indikativa värden. ENTSO-E 14.1.B omfattar normalt produktionsenheter från 100 MW. Mindre enheter kan förekomma, men fullständig täckning garanteras inte. Den rapporterade installerade effekten kan vara lägre än Sveriges faktiska kapacitet, och nyttjandegraden kan därför överstiga 100 %. Import och export ingår inte. Klicka på ett värde eller en stapel för historik och sensorattribut.</div>
+      </div>`;
+    ]]]

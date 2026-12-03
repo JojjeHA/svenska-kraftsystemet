@@ -7,12 +7,15 @@ from datetime import timedelta
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import EntsoeClient, EntsoeAPIError
 from .config_flow import CONF_FINGRID_API_KEY
 from .const import CONF_API_KEY, DOMAIN, SCAN_INTERVAL
 from .fingrid import FingridAPIError, FingridClient, FrequencyReading
+from .installed_capacity import InstalledCapacityClient
+from .installed_capacity_coordinator import InstalledCapacityCoordinator
 from .nordpool import NordPoolRSSClient
 from .nuclear import NuclearCoordinator
 from .reactor_generation import ReactorGenerationCoordinator
@@ -89,8 +92,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     strategic_reserve_coordinator = StrategicReserveCoordinator(hass, session)
     hass.data.setdefault(DOMAIN + "_strategic_reserve", {})[entry.entry_id] = strategic_reserve_coordinator
 
+    capacity_client = InstalledCapacityClient(
+        session, entry.data[CONF_API_KEY]
+    )
+    capacity_coordinator = InstalledCapacityCoordinator(
+        hass, capacity_client
+    )
+    hass.data.setdefault(
+        DOMAIN + "_installed_capacity", {}
+    )[entry.entry_id] = capacity_coordinator
+
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # Check every local midnight, not only on the seven-day polling schedule.
+    # Within the same year, the coordinator returns its recent verified cache
+    # without contacting ENTSO-E. The unsubscribe is removed on entry unload.
+    entry.async_on_unload(async_track_time_change(
+        hass,
+        lambda _now: hass.async_create_task(
+            capacity_coordinator.async_request_refresh(),
+            "Svenska kraftsystemet capacity year check",
+        ),
+        hour=0, minute=1, second=0,
+    ))
 
     entry.async_create_background_task(
         hass, coordinator.async_refresh(), "Svenska kraftsystemet initial refresh"
@@ -104,6 +129,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_create_background_task(
         hass, strategic_reserve_coordinator.async_refresh(), "Karlshamn G2 initial refresh"
     )
+    entry.async_create_background_task(
+        hass,
+        capacity_coordinator.async_refresh(),
+        "Installed capacity initial refresh",
+    )
     return True
 
 
@@ -114,4 +144,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data.get(DOMAIN + "_nuclear", {}).pop(entry.entry_id, None)
         hass.data.get(DOMAIN + "_reactor_generation", {}).pop(entry.entry_id, None)
         hass.data.get(DOMAIN + "_strategic_reserve", {}).pop(entry.entry_id, None)
+        hass.data.get(DOMAIN + "_installed_capacity", {}).pop(entry.entry_id, None)
     return unloaded

@@ -6,7 +6,7 @@
 - ENTSO-E Transparency Platform account and REST API token (**required**)
 - Optional Fingrid Open Data API key for Nordic grid frequency
 - Optional HACS installation
-- Optional dashboard cards: [button-card](https://github.com/custom-cards/button-card) for the three current dashboard examples. **Bar Card is not required** for these examples.
+- Optional dashboard cards: [button-card](https://github.com/custom-cards/button-card) for the four dashboard examples. **Bar Card is not required** for these examples.
 
 Nord Pool UMM **and** measured nuclear reactor production from Vattenfall/OKG require **no additional API key**.
 
@@ -22,6 +22,16 @@ Register on the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/)
 4. Select **Svenska kraftsystemet**, enter the ENTSO-E token and finish setup.
 5. The integration creates the **Sveriges elsystem** device and ENTSO-E entities. Initial API collection runs in the background.
 
+### Upgrade to v0.1.18 – installed capacity and independent ENTSO-E data groups
+
+Version **v0.1.18** is the current stable release. Before upgrading in HACS, make a full Home Assistant backup, then install v0.1.18 and restart Home Assistant. Existing entity unique IDs are preserved; do not delete and recreate entities.
+
+This version adds five reported installed-capacity sensors and four calculated indicative utilization sensors under **Sveriges elsystem**, based on ENTSO-E 14.1.B. It uses the existing ENTSO-E token. Annual capacity is collected independently, normally every seven days, persisted as a validated current-year snapshot across restarts, and invalidated on year rollover.
+
+The 15-minute coordinator independently validates timestamps and caches for production, national consumption and each border-flow pair. During ENTSO-E reporting disruptions, derived metrics deliberately become unavailable when their components have incompatible reporting times. This is expected; do not assume unavailable represents 0 MW.
+
+The new [installed-capacity dashboard](installed-capacity-dashboard.md) is optional and requires `custom:button-card`. Capacity figures cover only the units reported in 14.1.B; see [limitations](data-and-limitations.md).
+
 ### Upgrade to v0.1.16
 
 Install the released **v0.1.16** through HACS and restart Home Assistant. Existing sensors retain their internal `unique_id` and registered entity IDs where Home Assistant preserves them.
@@ -32,9 +42,9 @@ Do **not** delete nuclear entities to correct their names. Older betas may retai
 
 ### Experimental strategic reserve – v0.1.17
 
-Version 0.1.17 adds a separate Karlshamn G2 UMM coordinator and three sensors: **Driftstatus**, **Kontrakterad effekt** and **Senaste G2-UMM**. Its independent Nord Pool UMM requests run every five minutes and do not replace nuclear monitoring. No additional key is required.
+Stable v0.1.17 introduced a separate Karlshamn G2 UMM coordinator and three sensors: **Driftstatus**, **Kontrakterad effekt** and **Senaste G2-UMM**. Its independent Nord Pool UMM requests run every five minutes and do not replace nuclear monitoring. No additional key is required.
 
-During the verified 2026–2027 contract period, **Driftstatus = Okänd** is intentional until actual reserve activation messages have been verified. Outside the contract period, the sensor reports **Utanför avtalsperiod**. Contracted 330 MW is *not* measured generation. Strategic-reserve diagnostics must not be used for operational decisions.
+During the verified 2026–2027 contract period, **Driftstatus = Okänd** is intentional until actual reserve activation messages have been verified. Outside the contract period, the sensor reports **Utanför avtalsperiod**. Contracted 330 MW is *not* measured generation. These experimental diagnostics must not be used for operational decisions.
 
 See [Strategic reserve dashboard](strategic-reserve-dashboard.md).
 

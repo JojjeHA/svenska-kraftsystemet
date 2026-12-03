@@ -1,47 +1,47 @@
 # Data sources, reliability and limitations
 
-## ENTSO-E production, consumption and flows
+## ENTSO-E generation, load and cross-border physical flows
 
-| Dataset | ENTSO-E document type |
-|---|---|
-| Actual generation per production type | A75 |
-| Actual consumption | A65 |
-| Physical cross-border flows | A11 |
+| Dataset | Document type | Refresh |
+|---|---|---|
+| Actual generation by production type | A75 | 15 minutes |
+| Actual consumption | A65 | 15 minutes |
+| Physical cross-border flows | A11 | 15 minutes |
 
-ENTSO-E requests are scheduled every 15 minutes. Each normal cycle can issue up to 31 requests (4 generation, 5 consumption, 22 physical-flow requests), with at most four concurrent requests. Transient failures including HTTP 408/425/429/500/502/503/504/599 and network errors are retried (up to three attempts for generation, two for other datasets), with 30-second request timeouts.
+Normal requests cover four Swedish bidding zones for generation, Sweden and its four zones for load, and 11 international border pairs in both directions. Each request can fail or arrive late. Requests have a 30-second timeout, bounded concurrency and selective retry of temporary errors.
 
-A reporting timestamp is selected starting about 45 minutes behind the present quarter-hour and searching backward in 15-minute increments over up to six hours, preferring the newest sufficiently complete generation/consumption snapshot. Missing data may withhold totals.
+From **v0.1.18**, the collector independently finds the newest complete **national production** timestamp and newest valid **national load** timestamp. Every international border pair also selects its own newest common export/import timestamp. ENTSO-E's 15-minute intervals can therefore differ between groups, especially during reporting disruption.
 
-The last complete snapshot can be reused **in memory for less than 60 minutes** from the initial successful fetch; repeatedly reading the same timestamp does not reset this age. Partial datasets may still expose individual readings. Attributes include `data_time_utc`, `using_cached_data`, `cache_age_minutes` and `last_successful_update_utc`.
+Each group has an **independent in-memory cache for less than 60 minutes** since its newest verified reporting timestamp. Re-fetching the same or older timestamp does not reset that age. Once a group has no newer validated data and its cache expires, dependent sensors become unavailable. No missing reading is treated as 0 MW. A source may be delayed even when `using_cached_data: false` – always compare `data_time_utc` with actual time.
 
-ENTSO-E's figures are **reported, potentially delayed or revised**, not a real-time meter. Fixed (`A01`) and variable (`A03`) series are parsed. An omitted category is not proof of zero output. Reported production minus consumption is not identical to physical net export.
+Derived **production minus consumption** requires the same source quarter-hour for both groups. National import, export and net export require **all 11 border pairs for a common quarter-hour**. Combined sensors may show `last_successful_update_utc: null` because sources have independently verified times. For the balance sensor use its separate `production_time_utc`, `consumption_time_utc`, `production_using_cached_data` and `load_using_cached_data` attributes.
 
-## Fingrid frequency
+These are **reported ENTSO-E figures**, not an instant grid meter or a guaranteed complete picture of physical operation. XML may include fixed and variable-resolution series. Physical net export and reported production minus consumption are conceptually different quantities.
 
-Optional Fingrid Open Data dataset **177** is polled independently every 60 seconds and needs its own key. Published measurement timestamps can differ from fetch time. A failed poll or a measurement older than five minutes causes the sensor to become unavailable. It is not a live second-by-second frequency instrument.
+## ENTSO-E 14.1.B – reported annual installed generation capacity
 
-## Nord Pool UMM – nuclear capacity and outage information
+A separate annual production-unit query (`documentType=A71`, `processType=A33`) obtains reported installed MW for SE1–SE4, grouped as nuclear, hydro, wind and other. The integration checks the four-zone data independently from the 15-minute feed, normally **every seven days**. A complete current-year snapshot is saved across Home Assistant restarts. It can be reused on transient errors, but **never after the reporting year changes**. The year transition is checked daily at 00:01 local time.
 
-Nord Pool UMM is polled independently every **30 minutes**, without an extra key. It supplies disclosures of available/installed capacity and outages — **not measured MW output**. Reference installed-capacity figures are available for six reactors; validated UMM values can supersede references and persist across restarts.
+ENTSO-E 14.1.B generally covers larger production units (typically around **100 MW and above**); smaller units can sometimes appear, but coverage is **not complete**. Displayed reported installed capacity may therefore be less than the true installed national capacity. The four utilization sensors compute `reported generation MW / reported installed capacity MW × 100` and are **indicative** only. The percentage may exceed 100% because numerator and denominator have different reporting scope; this does not prove a physical impossibility. The current production measurement and annual installed capacity are also from different update schedules. See [sensor details](sensors.md) and [dashboard](installed-capacity-dashboard.md).
 
-The RSS search uses a moving event window with a cap of **500 items**. Reaching this cap flags potential truncation and withholds active availability. Even fewer than 500 does not prove exhaustive coverage. Latest revisions of messages are considered only within the returned feed. Qualifying active messages must also cover the current event time.
+## Fingrid – Nordic frequency
 
-No qualifying UMM results in **unknown available capacity**, not 100% availability. A stated 0 MW differs from a missing value. Published event end times can change. Multiple overlapping UMMs are not mathematically aggregated; newer reports may supersede or cancel earlier ones. Swedish market-time handling near daylight-saving changes can be ambiguous.
+Optional Fingrid Open Data dataset 177 is polled every 60 seconds with a separate API key. It is not a live second-by-second measurement; stale or failed readings become unavailable. Source time is distinct from fetch time.
 
-## Vattenfall and OKG – measured nuclear reactor output
+## Nord Pool UMM – nuclear power and reserve
 
-Added in **v0.1.16**, the independent production coordinator fetches actual MW readings for **Forsmark 1–3 and Ringhals 3–4 from Vattenfall HTML** and **Oskarshamn 3 from OKG JSON** every **five minutes**.
+Nord Pool nuclear UMM reports are polled independently every **30 minutes** and contain reported capacity and outages, **not measured generation**. Six reactor references may be used for installed capacity. A missing qualifying UMM does not establish 100% availability. RSS windows and result limits can omit records; latest revisions and published end times may be changed. See [nuclear UMM details](nuclear.md).
 
-Each source reading includes an **actual measurement timestamp**. Readings older than **30 minutes** or more than **3 minutes in the future** are rejected. OKG publication and measurement timestamps are also checked for consistency. Fetch errors are isolated by plant: one failed source should not suppress other plants' measured output. The aggregate for a plant or Sweden is withheld whenever one of its required reactor readings is missing or stale. A genuine 0 MW is valid and distinct from unavailable data.
+Experimental Karlshamn G2 reserve monitoring uses a separate **five-minute** Nord Pool UMM collector. Its 330 MW contractual capacity is **not actual measured generation**. The current diagnostics cannot reliably classify physical reserve activation; an UMM message alone must not trigger an assumed active state. See [reserve dashboard](strategic-reserve-dashboard.md).
 
-Vattenfall's website initially returned **HTTP 403 Forbidden** to default automated requests; the beta.2 fix adds browser-compatible HTTP headers. Because these are published websites **rather than documented, contracted APIs**, site design, access controls, data formats or availability can change without warning. The integration does not promise that headers will remain sufficient. No browser cookie or session is required in the current implementation.
+## Vattenfall and OKG – measured nuclear reactor generation
 
-Individual measured output and ENTSO-E's Swedish aggregate `B14` nuclear power may differ because of publication times, reporting coverage, and the underlying measurement methodology. Source timestamps must be checked before treating any power output as current. See [measured reactor generation](reactor-generation.md).
+Six individual reactor power readings are read from public Vattenfall/OKG website information independently every five minutes. Readings older than 30 minutes or more than 3 minutes in the future are rejected. Published websites can change structure or deny automated requests, including HTTP 403. A genuine zero MW is kept as zero; incomplete plant/national totals are unavailable. See [reactor generation](reactor-generation.md).
 
-## Operational limitations
+## Operational safety
 
-Do **not** use any of these published, delayed or partial feeds for safety systems, protective relays, automated power switching, or operational energy trading. A successful HTTP response does not guarantee current or correct data.
+These information feeds can be incomplete, revised, delayed or unavailable. **Do not use them for protective relays, electrical safety functions, operational generation switching, reserve dispatch decisions or automated energy trading.**
 
-## Possible future improvements
+## Future improvements
 
-More robust UMM revision/overlap handling and pagination; independently verified installed capacity by generation type; localized diagnostics and configurable refresh intervals; evaluation of documented stable operator interfaces for measured nuclear generation.
+Better coverage/verification of smaller production units, richer per-group fetch diagnostics, more robust UMM revision/pagination handling and evaluation of documented operator APIs.

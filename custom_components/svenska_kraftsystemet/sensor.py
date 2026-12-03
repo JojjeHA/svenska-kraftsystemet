@@ -22,6 +22,8 @@ from .nuclear import NuclearCoordinator, REACTORS
 from .reactor_generation import ReactorGenerationCoordinator, PLANT_UNITS, UNITS, MAX_MEASUREMENT_AGE
 from .const import DOMAIN, BORDERS, PRODUCTION_TYPES
 from .api import generation_snapshot_complete
+from .installed_capacity_sensor import InstalledCapacitySensor
+from .installed_capacity_utilization import InstalledCapacityUtilizationSensor
 
 PRODUCTION_ENABLED_BY_DEFAULT = frozenset({
     "B04",  # Natural gas
@@ -111,9 +113,25 @@ def _generation_share(data, name):
 
 
 def _production_minus_consumption(data):
+    # Production and consumption must refer to the same reporting interval.
+    # Fall back to the shared timestamp for older coordinator data.
+    production_time = data.get("production_moment", data.get("moment"))
+    consumption_time = data.get("load_moment", data.get("moment"))
+
+    if (
+        production_time is None
+        or consumption_time is None
+        or production_time != consumption_time
+    ):
+        return None
+
     production = _total_production(data)
     consumption = _number(data.get("load", {}).get("SE"))
-    return _number(production - consumption) if production is not None and consumption is not None else None
+
+    if production is None or consumption is None:
+        return None
+
+    return _number(production - consumption)
 
 
 def _border(data, key, direction):
@@ -130,7 +148,17 @@ def _border_net(data, key):
 def _total_flows(data, direction):
     if len(data["flows"]) != len(BORDERS):
         return None
-    values = [v.get(direction) for v in data["flows"].values()]
+    # Every border must be reported for the exact same interval.
+    # The legacy format has no per-border timestamps and remains supported.
+    moments = data.get("flow_moments")
+    if moments is not None:
+        keys = [f"{area}_{other}" for area, other in BORDERS]
+        if any(moments.get(key) is None for key in keys):
+            return None
+        if len({moments[key] for key in keys}) != 1:
+            return None
+    values = [data["flows"].get(f"{area}_{other}", {}).get(direction)
+              for area, other in BORDERS]
     return _number(sum(values)) if all(x is not None for x in values) else None
 
 
@@ -177,20 +205,88 @@ class SwedishGridSensor(CoordinatorEntity[SwedishGridCoordinator], SensorEntity)
     @property
     def extra_state_attributes(self):
         data = self.coordinator.data or {}
-        moment = data.get("moment")
+        key = self._key
+        group = "production"
+        moment = data.get("production_moment", data.get("moment"))
+        cached = data.get("production_using_cached_data", data.get("using_cached_data", False))
+        age = data.get("production_cache_age_minutes", data.get("cache_age_minutes"))
+        verified = data.get(
+            "production_last_successful_update_utc", data.get("last_successful_update_utc")
+        )
+
+        if key.startswith("load_"):
+            group = "consumption"
+            moment = data.get("load_moment", data.get("moment"))
+            cached = data.get("load_using_cached_data", data.get("using_cached_data", False))
+            age = data.get("load_cache_age_minutes", data.get("cache_age_minutes"))
+            verified = data.get(
+                "load_last_successful_update_utc", data.get("last_successful_update_utc")
+            )
+        elif key == "production_minus_consumption":
+            group = "production_and_consumption"
+            prod_moment = data.get("production_moment", data.get("moment"))
+            load_moment = data.get("load_moment", data.get("moment"))
+            moment = prod_moment if prod_moment is not None and prod_moment == load_moment else None
+            cached = bool(
+                data.get("production_using_cached_data", data.get("using_cached_data", False))
+                or data.get("load_using_cached_data", data.get("using_cached_data", False))
+            )
+            ages = [
+                v for v in (
+                    data.get("production_cache_age_minutes"),
+                    data.get("load_cache_age_minutes"),
+                ) if isinstance(v, (int, float))
+            ]
+            age = max(ages, default=None)
+            # A combined result has two independently verified sources.
+            verified = None
+        elif key in ("total_export", "total_import", "total_net"):
+            group = "border_flows_total"
+            moments = data.get("flow_moments")
+            if moments is not None:
+                border_keys = [f"{area}_{other}" for area, other in BORDERS]
+                timestamps = [moments.get(border) for border in border_keys]
+                moment = timestamps[0] if timestamps and all(
+                    value is not None and value == timestamps[0] for value in timestamps
+                ) else None
+                cache_flags = data.get("flow_using_cached_data", {})
+                cached = any(cache_flags.get(border, False) for border in border_keys)
+                cache_ages = data.get("flow_cache_age_minutes", {})
+                valid_ages = [cache_ages.get(border) for border in border_keys]
+                age = max((value for value in valid_ages if isinstance(value, (int, float))), default=None)
+                # Per-border verification times can differ even with matching data moments.
+                verified = None
+        elif key.startswith(("export_", "import_", "net_")):
+            border = key.split("_", 1)[1]
+            if border in {f"{area}_{other}" for area, other in BORDERS}:
+                group = "border_flow"
+                moments = data.get("flow_moments")
+                if moments is not None:
+                    moment = moments.get(border)
+                    cached = data.get("flow_using_cached_data", {}).get(border, False)
+                    age = data.get("flow_cache_age_minutes", {}).get(border)
+                    verified = data.get("flow_last_successful_update_utc", {}).get(border)
+
         attrs = {
-            "data_time_utc": moment.isoformat() if moment else None,
+            "data_group": group,
+            "data_time_utc": moment.isoformat() if moment is not None else None,
             "source": "ENTSO-E Transparency Platform",
             "is_live": False,
-            "using_cached_data": data.get("using_cached_data", False),
-            "cache_age_minutes": data.get("cache_age_minutes", 0),
-            "last_successful_update_utc": data.get("last_successful_update_utc"),
+            "using_cached_data": cached,
+            "cache_age_minutes": age,
+            "last_successful_update_utc": verified,
             "note": (
-                "Cached complete snapshot: values may be stale"
-                if data.get("using_cached_data")
-                else "Reported data; may be delayed or incomplete"
+                "Cached group data: values may be stale"
+                if cached else "Reported data; may be delayed or incomplete"
             ),
         }
+        if key == "production_minus_consumption":
+            prod_moment = data.get("production_moment", data.get("moment"))
+            load_moment = data.get("load_moment", data.get("moment"))
+            attrs["production_time_utc"] = prod_moment.isoformat() if prod_moment else None
+            attrs["consumption_time_utc"] = load_moment.isoformat() if load_moment else None
+            attrs["production_using_cached_data"] = data.get("production_using_cached_data", False)
+            attrs["load_using_cached_data"] = data.get("load_using_cached_data", False)
         if self._calculated:
             readings = _readings(data)
             attrs["reported_psr_types"] = (
@@ -564,6 +660,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             generation_coordinator, entry, "sweden",
             "Svensk kärnkraft aktuell produktion totalt", REACTORS,
         ))
+
     reserve_coordinator = hass.data.get(DOMAIN + "_strategic_reserve", {}).get(entry.entry_id)
     if reserve_coordinator is not None:
         sensors.extend([
@@ -571,6 +668,27 @@ async def async_setup_entry(hass, entry, async_add_entities):
             StrategicReserveCapacitySensor(reserve_coordinator, entry),
             StrategicReserveMessageSensor(reserve_coordinator, entry),
         ])
+    # ENTSO-E 14.1.B – reported installed capacity in Sweden.
+    capacity_coordinator = hass.data.get(
+        DOMAIN + "_installed_capacity", {}
+    ).get(entry.entry_id)
+
+    if capacity_coordinator is not None:
+        for group in ("nuclear", "hydro", "wind", "other", None):
+            sensors.append(
+                InstalledCapacitySensor(capacity_coordinator, entry, group)
+            )
+
+        for group in ("nuclear", "hydro", "wind", "other"):
+            sensors.append(
+                InstalledCapacityUtilizationSensor(
+                    coordinator,
+                    capacity_coordinator,
+                    entry,
+                    group,
+                    _group_production,
+                )
+            )
     async_add_entities(sensors)
 
     # The sensor is registered before its first request; errors cannot prevent

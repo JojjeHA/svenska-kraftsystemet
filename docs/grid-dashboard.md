@@ -1,22 +1,13 @@
 # Dashboard – Sveriges elsystem
 
-Detta valfria Home Assistant-kort ersätter visuellt en äldre `vertical-stack` av `bar-card`, `entities` och nätfrekvensmätare. Det använder samma ljusblå, frostade design som `docs/nuclear-dashboard.yaml`.
-
-## Förutsättningar
-
-- Svenska kraftsystemet med befintliga sensorer från ENTSO-E och Fingrid (Fingrid kräver fungerande konfiguration/API-nyckel för frekvensvärdet).
-- `custom:button-card` installerat som dashboard-resurs.
-- Sensorernas entity-ID motsvarar dem i YAML; anpassa vid egna namnändringar.
+Detta valfria Home Assistant-kort använder samma frostade blå design som de övriga exemplen och kräver [custom:button-card](https://github.com/custom-cards/button-card).
 
 ## Användning
 
-Öppna dashboarden i redigeringsläge, lägg till **Manuellt kort** och klistra in hela innehållet i [`grid-dashboard.yaml`](grid-dashboard.yaml). Ersätt därefter din *gamla dashboard-vertical-stack* om du vill undvika dubbla kort. Ändra inte Python-integrationen.
+Öppna din dashboard i redigeringsläge, lägg till **Manuellt kort** och klistra in den kompletta filen [grid-dashboard.yaml](grid-dashboard.yaml). Anpassa entity-ID om de har döpts om i Home Assistant. Ingen Python-ändring krävs.
 
-Kortet innehåller:
+Kortet visar rapporterad produktion per kraftslag (MW och andel), elförbrukning, produktion minus förbrukning, import, export, nettoexport och nordisk nätfrekvens.
 
-- Rapporterad produktion per kraftslag: kärnkraft, vattenkraft, vindkraft och övrigt (MW och andelar).
-- Rapporterad elbalans: produktion, förbrukning och skillnad.
-- Import, export och nettoexport (negativ nettoexport innebär nettoimport).
-- Nordisk nätfrekvens från Fingrid med färgskala.
+**More info:** Produktionsvärden, procentandelar, staplar, elbalans, fysiska flöden och frekvensmätaren är klickbara och öppnar motsvarande sensor med historik och attribut. Historiken beror på Home Assistants Recorder-inställningar.
 
-**Tolkning:** ENTSO-E:s rapporterade mätvärden kan vara fördröjda eller ofullständiga. Saknade mätvärden ska inte tolkas som noll. Produktion minus förbrukning är inte en tillförlitlig prognos över effektbrist. Frekvensmätaren är informativ, inte en säkerhetsfunktion.
+**Tolkning:** ENTSO-E:s data kan fördröjas eller saknas. Från v0.1.18 beta krävs att produktion och förbrukning har samma rapporterade kvart för att visa differensen. Vid olika tidsstämplar blir differensen unavailable/`—` i stället för en missvisande siffra. Saknade mätvärden ersätts aldrig med 0. Denna differens är inte en prognos för effektbrist.
