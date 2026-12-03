@@ -22,6 +22,7 @@ from .nuclear import NuclearCoordinator, REACTORS
 from .reactor_generation import ReactorGenerationCoordinator, PLANT_UNITS, UNITS, MAX_MEASUREMENT_AGE
 from .const import DOMAIN, BORDERS, PRODUCTION_TYPES
 from .api import generation_snapshot_complete
+from .installed_capacity_sensor import InstalledCapacitySensor
 
 PRODUCTION_ENABLED_BY_DEFAULT = frozenset({
     "B04",  # Natural gas
@@ -571,6 +572,16 @@ async def async_setup_entry(hass, entry, async_add_entities):
             StrategicReserveCapacitySensor(reserve_coordinator, entry),
             StrategicReserveMessageSensor(reserve_coordinator, entry),
         ])
+            # ENTSO-E 14.1.B – reported installed capacity in Sweden.
+    capacity_coordinator = hass.data.get(
+        DOMAIN + "_installed_capacity", {}
+    ).get(entry.entry_id)
+
+    if capacity_coordinator is not None:
+        for group in ("nuclear", "hydro", "wind", "other", None):
+            sensors.append(
+                InstalledCapacitySensor(capacity_coordinator, entry, group)
+            )
     async_add_entities(sensors)
 
     # The sensor is registered before its first request; errors cannot prevent
