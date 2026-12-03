@@ -23,6 +23,7 @@ from .reactor_generation import ReactorGenerationCoordinator, PLANT_UNITS, UNITS
 from .const import DOMAIN, BORDERS, PRODUCTION_TYPES
 from .api import generation_snapshot_complete
 from .installed_capacity_sensor import InstalledCapacitySensor
+from .installed_capacity_utilization import InstalledCapacityUtilizationSensor
 
 PRODUCTION_ENABLED_BY_DEFAULT = frozenset({
     "B04",  # Natural gas
@@ -581,6 +582,18 @@ async def async_setup_entry(hass, entry, async_add_entities):
         for group in ("nuclear", "hydro", "wind", "other", None):
             sensors.append(
                 InstalledCapacitySensor(capacity_coordinator, entry, group)
+            )
+
+        for group in ("nuclear", "hydro", "wind", "other"):
+            sensors.append(
+                InstalledCapacityUtilizationSensor(
+                    coordinator,
+                    capacity_coordinator,
+                    entry,
+                    group,
+                    _group_production,
+                )
+            )
             )
     async_add_entities(sensors)
 
