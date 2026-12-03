@@ -1,14 +1,14 @@
 # Version history
 
-### v0.1.18 – Development / beta.2 test (not yet stable)
+### v0.1.18 – Stable: reported installed capacity and independent ENTSO-E data groups
 
 - Introduce **nine ENTSO-E 14.1.B sensors**: reported installed generation capacity for nuclear, hydro, wind, other and Sweden total (MW), plus indicative utilization of the four group capacities (%).
 - Fetch installed capacity independently from regular 15-minute production data; verify the annual four-zone snapshot, keep a persistently stored **same-year** result, normally refresh weekly and protect against year rollover.
 - Independently validate and cache reporting timestamps for national generation, national consumption, and each of the 11 international border pairs. Cached snapshots expire after 60 minutes from a newly verified reporting timestamp; repeating old data does not renew cache.
 - Do not combine different reporting times: production minus consumption requires matching timestamps; national export/import/net values require all border pairs from the same quarter-hour. Missing values are never replaced with zero.
 - Add a dedicated capacity/utilization dashboard and more-info actions to the existing main, nuclear and reserve cards. Documentation is consolidated to link to canonical YAML instead of repeating stale code.
-- Beta results: nine capacity/utilization sensors displayed numerical readings, national import/export/net were mathematically consistent, mismatched generation/load timestamps correctly blocked derived balance, and the Home Assistant log had no reported errors. **Upstream ENTSO-E delays and intermittently unavailable snapshots remain under observation.**
-- Pre-release tag **`v0.1.18b2`** remains immutable. Manifest **`0.1.18b3`** is prepared for the next pre-release commit and must be released with a new matching tag, not by retargeting b2.
+- Beta testing confirmed numerical readings for all nine capacity/utilization sensors, consistent national import/export/net calculations, and deliberate withholding of calculated power balance when production and consumption timestamps differed. Missing or delayed ENTSO-E source reports remain an upstream limitation, not permission to substitute zero or mix reporting times.
+- Previous pre-release `v0.1.18b2` is preserved as a historical test build. The stable release is tagged `v0.1.18` and uses manifest version `0.1.18`.
 
 ### v0.1.17 – Stable: strategic reserve monitoring and dashboards
 
