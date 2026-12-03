@@ -1,7 +1,7 @@
 """ENTSO-E 14.1.B installed generation capacity for reported Swedish units.
 
-This module is deliberately independent of the quarter-hourly production client.
-Values are *reported* installed capacity, not guaranteed national totals.
+This module is independent of the quarter-hourly production client.
+Values are reported installed capacity, not guaranteed national totals.
 """
 from __future__ import annotations
 
@@ -17,6 +17,12 @@ from .const import API_URL, AREAS, PRODUCTION_TYPES
 
 _LOGGER = logging.getLogger(__name__)
 SWEDISH_AREAS = ("SE1", "SE2", "SE3", "SE4")
+MAX_CONCURRENT_REQUESTS = 1
+MAX_ATTEMPTS_PER_AREA = 3
+REQUEST_TIMEOUT_SECONDS = 90
+RETRY_DELAYS_SECONDS = (3, 8)
+RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504, 599})
+
 CAPACITY_GROUPS = {
     "nuclear": frozenset({"B14"}),
     "hydro": frozenset({"B11", "B12"}),
@@ -51,7 +57,9 @@ def _datetime(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def parse_installed_capacity(payload: bytes, reference_time: datetime) -> dict[str, tuple[str, float, str | None]]:
+def parse_installed_capacity(
+    payload: bytes, reference_time: datetime
+) -> dict[str, tuple[str, float, str | None]]:
     """Select valid production-unit capacity records, keyed by unit EIC.
 
     This is distinct from the existing 15-minute generation timeseries parser.
@@ -122,23 +130,57 @@ class InstalledCapacityClient:
             "periodStart": f"{year}01010000",
             "periodEnd": f"{year + 1}01010000",
         }
-        semaphore = asyncio.Semaphore(2)
+        semaphore = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
 
         async def fetch_area(area: str) -> tuple[str, dict]:
             params = {**params_base, "in_Domain": AREAS[area]}
-            try:
-                async with semaphore:
-                    async with self._session.get(
-                        API_URL, params=params, timeout=ClientTimeout(total=90)
-                    ) as response:
-                        if response.status != 200:
-                            raise InstalledCapacityError(f"{area}: ENTSO-E HTTP {response.status}")
-                        payload = await response.read()
-                return area, parse_installed_capacity(payload, reference_time)
-            except (ClientError, asyncio.TimeoutError):
-                raise InstalledCapacityError(f"{area}: ENTSO-E connection or timeout error") from None
-            except (ET.ParseError, ValueError) as exc:
-                raise InstalledCapacityError(f"{area}: invalid ENTSO-E capacity XML") from exc
+            for attempt in range(1, MAX_ATTEMPTS_PER_AREA + 1):
+                retryable = False
+                try:
+                    # Only the actual HTTP request holds a slot; retry sleeps do not.
+                    async with semaphore:
+                        async with self._session.get(
+                            API_URL,
+                            params=params,
+                            timeout=ClientTimeout(total=REQUEST_TIMEOUT_SECONDS),
+                        ) as response:
+                            status = response.status
+                            if status != 200:
+                                retryable = status in RETRYABLE_HTTP_STATUSES
+                                raise InstalledCapacityError(
+                                    f"{area}: ENTSO-E HTTP {status}"
+                                )
+                            payload = await response.read()
+                    units = parse_installed_capacity(payload, reference_time)
+                    if attempt > 1:
+                        _LOGGER.info(
+                            "ENTSO-E installed capacity %s recovered on attempt %d",
+                            area, attempt,
+                        )
+                    return area, units
+                except (ClientError, asyncio.TimeoutError):
+                    retryable = True
+                    error = InstalledCapacityError(
+                        f"{area}: ENTSO-E connection or timeout error"
+                    )
+                except InstalledCapacityError as exc:
+                    error = exc
+                except (ET.ParseError, ValueError):
+                    error = InstalledCapacityError(
+                        f"{area}: invalid ENTSO-E capacity XML"
+                    )
+
+                if not retryable or attempt == MAX_ATTEMPTS_PER_AREA:
+                    raise error
+                _LOGGER.warning(
+                    "ENTSO-E installed capacity %s request failed (%s); "
+                    "retry %d/%d in %d seconds",
+                    area, error, attempt + 1, MAX_ATTEMPTS_PER_AREA,
+                    RETRY_DELAYS_SECONDS[attempt - 1],
+                )
+                await asyncio.sleep(RETRY_DELAYS_SECONDS[attempt - 1])
+
+            raise InstalledCapacityError(f"{area}: exhausted retry attempts")
 
         results = await asyncio.gather(*(fetch_area(area) for area in SWEDISH_AREAS))
         all_units: dict[str, tuple[str, float, str | None]] = {}
@@ -146,7 +188,9 @@ class InstalledCapacityClient:
             for unit_id, unit in units.items():
                 if unit_id in all_units:
                     # Even matching duplicates are suspicious across bidding zones.
-                    raise InstalledCapacityError(f"Unit {unit_id} reported in multiple bidding zones")
+                    raise InstalledCapacityError(
+                        f"Unit {unit_id} reported in multiple bidding zones"
+                    )
                 all_units[unit_id] = unit
 
         totals = defaultdict(float)
@@ -162,5 +206,8 @@ class InstalledCapacityClient:
             "unit_counts": {group: counts[group] for group in CAPACITY_GROUPS},
             "total_mw": round(sum(totals.values()), 2),
             "unit_count": len(all_units),
-            "reporting_scope": "ENTSO-E 14.1.B: reported production units, not complete national installed capacity",
+            "reporting_scope": (
+                "ENTSO-E 14.1.B: reported production units, "
+                "not complete national installed capacity"
+            ),
         }
