@@ -1,6 +1,6 @@
 """Independent, persistent coordinator for ENTSO-E installed capacity (14.1.B).
 
-Only complete, verified national snapshots are stored. A failed daily refresh can
+Only complete, verified national snapshots are stored. A failed refresh can
 reuse a snapshot from the same reporting year, including after an HA restart.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from .const import DOMAIN
 from .installed_capacity import InstalledCapacityClient, InstalledCapacityError
 
 _LOGGER = logging.getLogger(__name__)
-CAPACITY_UPDATE_INTERVAL = timedelta(days=1)
+CAPACITY_UPDATE_INTERVAL = timedelta(days=7)
 STORAGE_VERSION = 1
 STORAGE_KEY = f"{DOMAIN}_installed_capacity_verified"
 CAPACITY_GROUP_NAMES = ("nuclear", "hydro", "wind", "other")
