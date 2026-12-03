@@ -14,9 +14,9 @@ Five MW sensors: SE1, SE2, SE3, SE4 and **Elförbrukning Sverige**. National con
 
 National **Export Sverige**, **Import Sverige** and **Nettoexport Sverige** are enabled. Eleven international border pairs (SE1–FI, SE1–NO4, SE2–NO3, SE2–NO4, SE3–NO1, SE3–FI, SE3–DK1, SE4–DK2, SE4–DE, SE4–PL, SE4–LT) have individually configurable export, import and net sensors. Internal Swedish flows are excluded. Net export = export − import; a negative result indicates net import.
 
-**v0.1.18 beta:** Production, national load and **each border pair** are selected and cached independently. A locally cached group expires after 60 minutes without a new validated reporting timestamp. National export/import/net need all 11 border pairs from the *same* quarter-hour. **Rapporterad produktion minus förbrukning** becomes unavailable when national production and consumption have different source timestamps, and exposes both `production_time_utc` and `consumption_time_utc`. Missing source data is not zero. See [data limitations](data-and-limitations.md).
+**v0.1.18:** Production, national load and **each border pair** are selected and cached independently. A locally cached group expires after 60 minutes without a new validated reporting timestamp. National export/import/net need all 11 border pairs from the *same* quarter-hour. **Rapporterad produktion minus förbrukning** becomes unavailable when national production and consumption have different source timestamps, and exposes both `production_time_utc` and `consumption_time_utc`. Missing source data is not zero. See [data limitations](data-and-limitations.md).
 
-## Nine new sensors – reported annual installed capacity (v0.1.18 beta)
+## Nine new sensors – reported annual installed capacity (v0.1.18)
 
 Five sensors on **Sveriges elsystem**, units MW:
 
