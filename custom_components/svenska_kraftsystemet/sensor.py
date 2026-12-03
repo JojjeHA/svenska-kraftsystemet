@@ -594,7 +594,6 @@ async def async_setup_entry(hass, entry, async_add_entities):
                     _group_production,
                 )
             )
-            )
     async_add_entities(sensors)
 
     # The sensor is registered before its first request; errors cannot prevent
