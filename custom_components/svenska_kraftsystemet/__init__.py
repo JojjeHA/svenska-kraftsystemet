@@ -13,6 +13,8 @@ from .api import EntsoeClient, EntsoeAPIError
 from .config_flow import CONF_FINGRID_API_KEY
 from .const import CONF_API_KEY, DOMAIN, SCAN_INTERVAL
 from .fingrid import FingridAPIError, FingridClient, FrequencyReading
+from .installed_capacity import InstalledCapacityClient
+from .installed_capacity_coordinator import InstalledCapacityCoordinator
 from .nordpool import NordPoolRSSClient
 from .nuclear import NuclearCoordinator
 from .reactor_generation import ReactorGenerationCoordinator
@@ -88,6 +90,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     strategic_reserve_coordinator = StrategicReserveCoordinator(hass, session)
     hass.data.setdefault(DOMAIN + "_strategic_reserve", {})[entry.entry_id] = strategic_reserve_coordinator
+
+        capacity_client = InstalledCapacityClient(
+        session, entry.data[CONF_API_KEY]
+    )
+    capacity_coordinator = InstalledCapacityCoordinator(
+        hass, capacity_client
+    )
+    hass.data.setdefault(
+        DOMAIN + "_installed_capacity", {}
+    )[entry.entry_id] = capacity_coordinator
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
