@@ -205,20 +205,88 @@ class SwedishGridSensor(CoordinatorEntity[SwedishGridCoordinator], SensorEntity)
     @property
     def extra_state_attributes(self):
         data = self.coordinator.data or {}
-        moment = data.get("moment")
+        key = self._key
+        group = "production"
+        moment = data.get("production_moment", data.get("moment"))
+        cached = data.get("production_using_cached_data", data.get("using_cached_data", False))
+        age = data.get("production_cache_age_minutes", data.get("cache_age_minutes"))
+        verified = data.get(
+            "production_last_successful_update_utc", data.get("last_successful_update_utc")
+        )
+
+        if key.startswith("load_"):
+            group = "consumption"
+            moment = data.get("load_moment", data.get("moment"))
+            cached = data.get("load_using_cached_data", data.get("using_cached_data", False))
+            age = data.get("load_cache_age_minutes", data.get("cache_age_minutes"))
+            verified = data.get(
+                "load_last_successful_update_utc", data.get("last_successful_update_utc")
+            )
+        elif key == "production_minus_consumption":
+            group = "production_and_consumption"
+            prod_moment = data.get("production_moment", data.get("moment"))
+            load_moment = data.get("load_moment", data.get("moment"))
+            moment = prod_moment if prod_moment is not None and prod_moment == load_moment else None
+            cached = bool(
+                data.get("production_using_cached_data", data.get("using_cached_data", False))
+                or data.get("load_using_cached_data", data.get("using_cached_data", False))
+            )
+            ages = [
+                v for v in (
+                    data.get("production_cache_age_minutes"),
+                    data.get("load_cache_age_minutes"),
+                ) if isinstance(v, (int, float))
+            ]
+            age = max(ages, default=None)
+            # A combined result has two independently verified sources.
+            verified = None
+        elif key in ("total_export", "total_import", "total_net"):
+            group = "border_flows_total"
+            moments = data.get("flow_moments")
+            if moments is not None:
+                border_keys = [f"{area}_{other}" for area, other in BORDERS]
+                timestamps = [moments.get(border) for border in border_keys]
+                moment = timestamps[0] if timestamps and all(
+                    value is not None and value == timestamps[0] for value in timestamps
+                ) else None
+                cache_flags = data.get("flow_using_cached_data", {})
+                cached = any(cache_flags.get(border, False) for border in border_keys)
+                cache_ages = data.get("flow_cache_age_minutes", {})
+                valid_ages = [cache_ages.get(border) for border in border_keys]
+                age = max((value for value in valid_ages if isinstance(value, (int, float))), default=None)
+                # Per-border verification times can differ even with matching data moments.
+                verified = None
+        elif key.startswith(("export_", "import_", "net_")):
+            border = key.split("_", 1)[1]
+            if border in {f"{area}_{other}" for area, other in BORDERS}:
+                group = "border_flow"
+                moments = data.get("flow_moments")
+                if moments is not None:
+                    moment = moments.get(border)
+                    cached = data.get("flow_using_cached_data", {}).get(border, False)
+                    age = data.get("flow_cache_age_minutes", {}).get(border)
+                    verified = data.get("flow_last_successful_update_utc", {}).get(border)
+
         attrs = {
-            "data_time_utc": moment.isoformat() if moment else None,
+            "data_group": group,
+            "data_time_utc": moment.isoformat() if moment is not None else None,
             "source": "ENTSO-E Transparency Platform",
             "is_live": False,
-            "using_cached_data": data.get("using_cached_data", False),
-            "cache_age_minutes": data.get("cache_age_minutes", 0),
-            "last_successful_update_utc": data.get("last_successful_update_utc"),
+            "using_cached_data": cached,
+            "cache_age_minutes": age,
+            "last_successful_update_utc": verified,
             "note": (
-                "Cached complete snapshot: values may be stale"
-                if data.get("using_cached_data")
-                else "Reported data; may be delayed or incomplete"
+                "Cached group data: values may be stale"
+                if cached else "Reported data; may be delayed or incomplete"
             ),
         }
+        if key == "production_minus_consumption":
+            prod_moment = data.get("production_moment", data.get("moment"))
+            load_moment = data.get("load_moment", data.get("moment"))
+            attrs["production_time_utc"] = prod_moment.isoformat() if prod_moment else None
+            attrs["consumption_time_utc"] = load_moment.isoformat() if load_moment else None
+            attrs["production_using_cached_data"] = data.get("production_using_cached_data", False)
+            attrs["load_using_cached_data"] = data.get("load_using_cached_data", False)
         if self._calculated:
             readings = _readings(data)
             attrs["reported_psr_types"] = (
