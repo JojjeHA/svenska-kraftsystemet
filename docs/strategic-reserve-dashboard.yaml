@@ -35,10 +35,38 @@ custom_fields:
       const status = states[prefix + 'driftstatus'];
       const capacity = states[prefix + 'kontrakterad_effekt'];
       const umm = states[prefix + 'senaste_g2_umm'];
+      // Open the matching entity's HA More info dialog without changing card navigation.
+      // The three sensors are independent; links to Nord Pool remain ordinary links.
+      this.updateComplete.then(() => {
+        const wrapper = this.shadowRoot?.querySelector('.sr-wrap');
+        if (!wrapper || wrapper.__srMoreInfoReady) return;
+        wrapper.__srMoreInfoReady = true;
+        const activate = (event) => {
+          const target = event.target?.closest?.('[data-sr-entity]');
+          if (!target || !wrapper.contains(target)) return;
+          const id = target.getAttribute('data-sr-entity');
+          if (!id || !states[id]) return;
+          event.stopPropagation();
+          this.dispatchEvent(new CustomEvent('hass-more-info', {
+            detail: {entityId: id}, bubbles: true, composed: true
+          }));
+        };
+        wrapper.addEventListener('pointerup', activate);
+        wrapper.addEventListener('keydown', (event) => {
+          if ((event.key === 'Enter' || event.key === ' ') && event.target?.closest?.('[data-sr-entity]')) {
+            event.preventDefault();
+            activate(event);
+          }
+        });
+      });
       const a = status?.attributes || {};
       const u = umm?.attributes || {};
       const safe = (v) => String(v ?? '').replace(/[&<>"']/g,
         c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const clickable = (entity, cssClass, content, title='Visa historik och sensorattribut') =>
+        entity?.entity_id
+          ? `<span class="${cssClass} sr-click" data-sr-entity="${safe(entity.entity_id)}" role="button" tabindex="0" title="${safe(title)}">${content}</span>`
+          : `<span class="${cssClass}">${content}</span>`;
       const asNumber = (v) => {
         if (v === undefined || v === null || ['unknown','unavailable','none',''].includes(String(v).toLowerCase())) return null;
         const n = Number(v);
@@ -92,16 +120,16 @@ custom_fields:
         : state === 'Utanför avtalsperiod' ? '#536f92' : '#607897';
       const message = currentMessage
         ? `<div class="sr-umm">
-            <div class="sr-row"><span>Senaste hittade UMM</span><strong>${safe(fmtDate(u.published_utc, true))}</strong></div>
-            <div class="sr-row"><span>Meddelandestatus</span><strong>${safe(u.message_status || 'Okänd')}</strong></div>
+            <div class="sr-row"><span>Senaste hittade UMM</span>${clickable(umm,'sr-value',`<strong>${safe(fmtDate(u.published_utc, true))}</strong>`,'Visa senaste G2-UMM och historik')}</div>
+            <div class="sr-row"><span>Meddelandestatus</span>${clickable(umm,'sr-value',`<strong>${safe(u.message_status || 'Okänd')}</strong>`,'Visa UMM-meddelandets attribut')}</div>
             <div class="sr-muted">Publicerat de senaste sex månaderna – inte automatiskt bevis för reservaktivering.</div>
             ${u.remarks ? `<div class="sr-remarks">${safe(u.remarks)}</div>` : ''}
             ${link ? `<a class="sr-link" href="${safe(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()">Visa meddelande på Nord Pool ↗</a>` : ''}
           </div>`
         : `<div class="sr-umm">
-            <div class="sr-empty">Inga aktuella meddelanden</div>
+            ${clickable(umm,'sr-empty', 'Inga aktuella meddelanden', 'Visa senaste UMM och historik')}
             <div class="sr-muted">Inget giltigt meddelande från de senaste sex månaderna visas. Avfärdade och äldre meddelanden döljs i kortet.</div>
-            ${hasMessage ? `<div class="sr-muted" style="margin-top:8px">Senaste historiska träff: ${safe(fmtDate(u.published_utc))} (${dismissed ? 'Dismissed' : 'äldre än sex månader'}).</div>` : ''}
+            ${hasMessage ? clickable(umm,'sr-muted sr-history',`Senaste historiska träff: ${safe(fmtDate(u.published_utc))} (${dismissed ? 'Dismissed' : 'äldre än sex månader'}).`,'Visa historiskt UMM-meddelande') : ''}
           </div>`;
       return `<div class="sr-wrap">
         <style>
@@ -113,6 +141,10 @@ custom_fields:
           .sr-section{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;font-weight:750;color:#2c527f;border-bottom:1px solid #ffffff8a;padding-bottom:6px;margin:17px 0 9px}
           .sr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:9px}
           .sr-tile{background:rgba(188,216,247,.42);border:1px solid rgba(255,255,255,.55);border-radius:13px;padding:13px;box-shadow:0 4px 16px rgba(38,76,132,.09),inset 0 1px 0 rgba(255,255,255,.28);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);min-width:0}
+          .sr-click{cursor:pointer;touch-action:manipulation;display:inline-block}
+          .sr-click:hover{filter:brightness(1.09);text-decoration:underline;text-decoration-color:#6485ad;text-underline-offset:3px}
+          .sr-click:focus-visible{outline:2px solid #174b8f;outline-offset:3px;border-radius:4px}
+          .sr-history{margin-top:8px}
           .sr-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:750}
           .sr-dot{width:9px;height:9px;border-radius:50%;background:${color};box-shadow:0 0 0 3px #254c7718;flex-shrink:0}
           .sr-state{font-size:25px;font-weight:800;color:${color};letter-spacing:-.5px;line-height:1.15;margin:10px 0 7px;overflow-wrap:anywhere}
@@ -133,20 +165,20 @@ custom_fields:
         <div class="sr-grid">
           <div class="sr-tile" style="border-left:3px solid ${color}">
             <div class="sr-top">Driftstatus <span class="sr-dot"></span></div>
-            <div class="sr-state">${safe(state)}</div>
+            ${clickable(status,'sr-state',safe(state),'Visa driftstatus och avtalsperioder')}
             <div class="sr-muted">${contract ? 'Inom verifierad avtalsperiod' : 'Utanför verifierad avtalsperiod'}</div>
             <div class="sr-muted">${a.classification_verified === false ? 'Experimentell övervakning – aktivering klassificeras ännu inte automatiskt.' : ''}</div>
           </div>
           <div class="sr-tile">
             <div class="sr-top">Kontrakterad effekt</div>
-            <div class="sr-number">${mw === null ? '—' : mw.toLocaleString('sv-SE')} <span>MW</span></div>
-            <div class="sr-row"><span>Avtalsperiod</span><strong>${contract ? 'Pågående' : 'Ej aktiv'}</strong></div>
-            <div class="sr-muted">${safe(periodText)}</div>
+            ${clickable(capacity,'sr-number',`${mw === null ? '—' : mw.toLocaleString('sv-SE')} <span>MW</span>`,'Visa kontrakterad effekt och historik')}
+            <div class="sr-row"><span>Avtalsperiod</span>${clickable(status,'sr-value',`<strong>${contract ? 'Pågående' : 'Ej aktiv'}</strong>`,'Visa avtalsperiodernas attribut')}</div>
+            ${clickable(status,'sr-muted',safe(periodText),'Visa avtalsperioder')}
           </div>
         </div>
         <div class="sr-section">Driftmeddelanden</div>
         <div class="sr-tile">
-          <div class="sr-top">G2 · Nord Pool UMM <span style="color:#536f92;font-size:10px">${currentMessage ? 'Aktuell träff' : 'Historik'}</span></div>
+          <div class="sr-top">${clickable(umm,'sr-title-link','G2 · Nord Pool UMM','Visa senaste UMM och historik')} <span style="color:#536f92;font-size:10px">${currentMessage ? 'Aktuell träff' : 'Historik'}</span></div>
           ${message}
         </div>
         <div class="sr-foot">${warning ? '⚠ RSS-hämtningen kan vara ofullständig. ' : ''}Senast hämtat: ${safe(fmtDate(seen, true))}. Endast senast rapporterade UMM kontrolleras för ålder och status. Ett äldre eller avfärdat meddelande styr aldrig reservens driftstatus. 330 MW är kontrakterad kapacitet, inte uppmätt produktion.</div>

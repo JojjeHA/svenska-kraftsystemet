@@ -1,4 +1,15 @@
 # Version history
+
+### v0.1.18 – Development / beta.2 test (not yet stable)
+
+- Introduce **nine ENTSO-E 14.1.B sensors**: reported installed generation capacity for nuclear, hydro, wind, other and Sweden total (MW), plus indicative utilization of the four group capacities (%).
+- Fetch installed capacity independently from regular 15-minute production data; verify the annual four-zone snapshot, keep a persistently stored **same-year** result, normally refresh weekly and protect against year rollover.
+- Independently validate and cache reporting timestamps for national generation, national consumption, and each of the 11 international border pairs. Cached snapshots expire after 60 minutes from a newly verified reporting timestamp; repeating old data does not renew cache.
+- Do not combine different reporting times: production minus consumption requires matching timestamps; national export/import/net values require all border pairs from the same quarter-hour. Missing values are never replaced with zero.
+- Add a dedicated capacity/utilization dashboard and more-info actions to the existing main, nuclear and reserve cards. Documentation is consolidated to link to canonical YAML instead of repeating stale code.
+- Beta results: nine capacity/utilization sensors displayed numerical readings, national import/export/net were mathematically consistent, mismatched generation/load timestamps correctly blocked derived balance, and the Home Assistant log had no reported errors. **Upstream ENTSO-E delays and intermittently unavailable snapshots remain under observation.**
+- Pre-release tag **`v0.1.18b2`** remains immutable. Manifest **`0.1.18b3`** is prepared for the next pre-release commit and must be released with a new matching tag, not by retargeting b2.
+
 ### v0.1.17 – Stable: strategic reserve monitoring and dashboards
 
 - Introduce experimental Karlshamn G2 strategic-reserve diagnostics as part of the stable integration.

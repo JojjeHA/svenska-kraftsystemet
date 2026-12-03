@@ -1,71 +1,53 @@
 # Sensors and calculations
 
-## ENTSO-E – electricity production
+## ENTSO-E – reported electricity production
 
-Generation is reported by production type across Swedish bidding zones SE1–SE4, combined for a selected common reported timestamp where possible.
+Production by type in Swedish zones SE1–SE4 uses the ENTSO-E A75 feed. Calculated national groups are **Kärnkraft (B14)**, **Vattenkraft (B11 + B12)**, **Vindkraft (B18 + B19)** and **Övrig produktion** (remaining reported categories), with production totals and shares. The national total requires complete four-zone data and principal groups; unreported categories are never assumed zero. Other production types can be individually enabled in Home Assistant.
 
-| Enabled by default | Code | Disabled by default | Code |
-|---|---|---|---|
-| Natural gas | B04 | Biomass | B01 |
-| Reservoir hydro | B12 | Lignite | B02 |
-| Nuclear | B14 | Coal-derived gas | B03 |
-| Solar | B16 | Hard coal | B05 |
-| Onshore wind | B19 | Oil | B06 |
-| Other | B20 | Oil shale | B07 |
-| | | Peat | B08 |
-| | | Geothermal | B09 |
-| | | Pumped storage | B10 |
-| | | Run-of-river hydro | B11 |
-| | | Marine | B13 |
-| | | Other renewable | B15 |
-| | | Waste | B17 |
-| | | Offshore wind | B18 |
-
-Calculated groups: nuclear (`B14`), hydro (`B11+B12`), wind (`B18+B19`) and other reported production (remaining PSR categories). Each has an MW total and a percentage of **reported included production**, with separate **Summa rapporterad produktion** and **Rapporterad produktion minus förbrukning** sensors.
-
-National derived totals require data from all four Swedish zones and presence, across Sweden, of nuclear, hydro, wind and `B20` other generation. Missing categories are not assumed to be measured zero; see [limitations](data-and-limitations.md).
+The normal selection starts about 45 minutes behind the present quarter-hour, searching backward within a six-hour window. The corresponding source time is available as `data_time_utc`; do not confuse this with the fetch time.
 
 ## Consumption
 
-Five MW sensors: SE1, SE2, SE3, SE4 and Sweden. The national reading is obtained independently from ENTSO-E rather than calculated from the four zone sensors.
+Five MW sensors: SE1, SE2, SE3, SE4 and **Elförbrukning Sverige**. National consumption is read independently from ENTSO-E rather than summed from zone readings.
 
-## Physical international electricity flows
+## International physical flows
 
-Enabled: **Export Sverige**, **Import Sverige**, **Nettoexport Sverige** in MW. Net export is export minus import; a negative value indicates net import.
+National **Export Sverige**, **Import Sverige** and **Nettoexport Sverige** are enabled. Eleven international border pairs (SE1–FI, SE1–NO4, SE2–NO3, SE2–NO4, SE3–NO1, SE3–FI, SE3–DK1, SE4–DK2, SE4–DE, SE4–PL, SE4–LT) have individually configurable export, import and net sensors. Internal Swedish flows are excluded. Net export = export − import; a negative result indicates net import.
 
-Disabled by default: configurable individual export, import and net export for **SE1–FI, SE1–NO4, SE2–NO3, SE2–NO4, SE3–NO1, SE3–FI, SE3–DK1, SE4–DK2, SE4–DE, SE4–PL, SE4–LT**. National totals are withheld if a border reading is missing. Internal Swedish flows are excluded. Physical net export differs from reported generation minus consumption.
+**v0.1.18 beta:** Production, national load and **each border pair** are selected and cached independently. A locally cached group expires after 60 minutes without a new validated reporting timestamp. National export/import/net need all 11 border pairs from the *same* quarter-hour. **Rapporterad produktion minus förbrukning** becomes unavailable when national production and consumption have different source timestamps, and exposes both `production_time_utc` and `consumption_time_utc`. Missing source data is not zero. See [data limitations](data-and-limitations.md).
 
-## Fingrid – Nordic grid frequency (optional)
+## Nine new sensors – reported annual installed capacity (v0.1.18 beta)
 
-**Nordisk nätfrekvens** uses Fingrid Open Data **dataset 177**, in Hz, polled independently every 60 seconds with an optional API key. Attributes include `measurement_start_utc`, `measurement_time_utc`, `published_at_utc`, `dataset_id: 177`, and `is_live: false`. Failed or older-than-five-minute readings become unavailable.
+Five sensors on **Sveriges elsystem**, units MW:
 
-The default entity ID is usually `sensor.nordisk_natfrekvens`, depending on the entity registry.
+| Sensor | Example entity ID |
+|---|---|
+| Rapporterad installerad effekt Kärnkraft | `sensor.sveriges_elsystem_rapporterad_installerad_effekt_karnkraft` |
+| Rapporterad installerad effekt Vattenkraft | `sensor.sveriges_elsystem_rapporterad_installerad_effekt_vattenkraft` |
+| Rapporterad installerad effekt Vindkraft | `sensor.sveriges_elsystem_rapporterad_installerad_effekt_vindkraft` |
+| Rapporterad installerad effekt Övrig produktion | `sensor.sveriges_elsystem_rapporterad_installerad_effekt_ovrig_produktion` |
+| Rapporterad installerad effekt Sverige totalt | `sensor.sveriges_elsystem_rapporterad_installerad_effekt_sverige_totalt` |
 
-## Nord Pool UMM – Swedish nuclear reactor availability
+Four **Nyttjandegrad av installerad effekt** sensors (%): Kärnkraft, Vattenkraft, Vindkraft and Övrig produktion, for example `sensor.sveriges_elsystem_nyttjandegrad_av_installerad_effekt_karnkraft`.
 
-Included since **v0.1.15**, without a Nord Pool API key: 31 sensors total — installed capacity, available capacity, unavailable capacity, availability percentage and outage status for each of **Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3**, plus an installed-capacity total.
+Utilization = `reported generation MW / reported installed MW × 100`. These values are **indicative** because 14.1.B primarily reports larger units (around 100 MW and above) and is not guaranteed to include all Swedish production units. Utilization can exceed 100% if the denominator omits smaller units. Missing numerator/denominator results in unavailable, never assumed zero.
 
-UMM is polled every 30 minutes. Installed MW comes from a validated UMM or an operator reference. Available/unavailable MW and availability percentage remain unknown without a qualifying current active UMM. Missing UMM values are **not 0 MW or 100%** and do not represent measured output.
+Capacity attributes: `reporting_year`, `reported_unit_count`, `capacity_scope: reported_units_only`, `complete_national_capacity: false`, `using_cached_data`, `cache_age_hours`, `last_successful_update_utc` and disclaimer. Utilization attributes include `production_time_utc`, `current_production_mw`, `reported_installed_capacity_mw`, `capacity_reporting_year` and `indicative: true`. Capacity normally updates weekly, with a persistent same-year backup, **not** the hourly short-lived production cache.
 
-See [nuclear UMM details](nuclear.md).
+See the [installed-capacity dashboard](installed-capacity-dashboard.md).
 
-## Measured Swedish nuclear production – Vattenfall and OKG
+## Fingrid – Nordic frequency (optional)
 
-Added in **v0.1.16**, with no additional API key. Ten additional MW sensors, polled independently every **five minutes**:
+**Nordisk nätfrekvens** from Fingrid dataset 177 uses independent 60-second polling and an optional Fingrid API key. Its source timestamp is separate from Home Assistant's update time. An old reading is rejected; it is not a safety instrument.
 
-| Reactor | Sensor name | Example entity ID |
-|---|---|---|
-| Forsmark 1 | Aktuell produktion | `sensor.forsmark_1_aktuell_produktion` |
-| Forsmark 2 | Aktuell produktion | `sensor.forsmark_2_aktuell_produktion` |
-| Forsmark 3 | Aktuell produktion | `sensor.forsmark_3_aktuell_produktion` |
-| Ringhals 3 | Aktuell produktion | `sensor.ringhals_3_aktuell_produktion` |
-| Ringhals 4 | Aktuell produktion | `sensor.ringhals_4_aktuell_produktion` |
-| Oskarshamn 3 | Aktuell produktion | `sensor.oskarshamn_3_aktuell_produktion` |
+## Nord Pool UMM – Swedish nuclear availability
 
-Four more MW sensors under **Svensk kärnkraft**: **Forsmark aktuell produktion totalt**, **Ringhals aktuell produktion totalt**, **Oskarshamn aktuell produktion totalt**, and **Svensk kärnkraft aktuell produktion totalt**. Their entity IDs depend on the Home Assistant registry.
+Six reactors (Forsmark 1–3, Ringhals 3–4, Oskarshamn 3): five sensors per reactor plus a total installed-capacity sensor, **31 sensors** in all. Values describe installed/available/unavailable MW, reported availability (%) and outage status. Missing current UMM means unknown available capacity, not full availability. See [nuclear details](nuclear.md).
 
-Totals require **every included reactor reading** to be current. Measured **0 MW is a valid reading**; failed or missing measurements show as unavailable instead of being interpreted as zero.
+## Measured reactor production – Vattenfall / OKG
 
-Attributes include source, original source URL and UTC measurement timestamp. Measurements older than 30 minutes are discarded. See [measured generation: sources, attributes and limitations](reactor-generation.md) and the [blue dashboard example](nuclear-dashboard.md).
+Six measured generation sensors (`sensor.forsmark_1_aktuell_produktion`, etc.) plus four plant/Sweden totals, read independently every five minutes. Missing constituent readings withhold dependent totals; a valid 0 MW remains 0 MW. See [measured generation](reactor-generation.md) and the [nuclear dashboard](nuclear-dashboard.md).
 
-**Note:** ENTSO-E `B14` is *reported aggregated nuclear generation* for a potentially different timestamp. It is not necessarily numerically equal to the sum of the six individual power measurements.
+## Karlshamn G2 strategic reserve
+
+Three diagnostic sensors: Driftstatus, Kontrakterad effekt, Senaste G2-UMM. Current contract status may be `Okänd`; UMM reports are not proof of actual activation. See [reserve dashboard](strategic-reserve-dashboard.md).
