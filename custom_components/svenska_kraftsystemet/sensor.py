@@ -572,7 +572,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             StrategicReserveCapacitySensor(reserve_coordinator, entry),
             StrategicReserveMessageSensor(reserve_coordinator, entry),
         ])
-            # ENTSO-E 14.1.B – reported installed capacity in Sweden.
+    # ENTSO-E 14.1.B – reported installed capacity in Sweden.
     capacity_coordinator = hass.data.get(
         DOMAIN + "_installed_capacity", {}
     ).get(entry.entry_id)
