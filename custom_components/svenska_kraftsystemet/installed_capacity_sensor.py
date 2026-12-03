@@ -13,6 +13,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .installed_capacity_coordinator import InstalledCapacityCoordinator
@@ -56,9 +57,14 @@ class InstalledCapacitySensor(CoordinatorEntity[InstalledCapacityCoordinator], S
             model="Swedish power data",
         )
 
+    def _current_year_data(self) -> dict:
+        """Never expose last year's MW while a new-year fetch is pending."""
+        data = self.coordinator.data or {}
+        return data if data.get("year") == dt_util.now().year else {}
+
     @property
     def native_value(self) -> float | None:
-        data = self.coordinator.data or {}
+        data = self._current_year_data()
         if self._group is None:
             value = data.get("total_mw")
         else:
@@ -71,7 +77,7 @@ class InstalledCapacitySensor(CoordinatorEntity[InstalledCapacityCoordinator], S
 
     @property
     def extra_state_attributes(self) -> dict:
-        data = self.coordinator.data or {}
+        data = self._current_year_data()
         counts = data.get("unit_counts", {})
         return {
             "source": "ENTSO-E Transparency Platform 14.1.B",

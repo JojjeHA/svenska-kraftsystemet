@@ -7,6 +7,7 @@ from datetime import timedelta
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import EntsoeClient, EntsoeAPIError
@@ -103,6 +104,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # Check every local midnight, not only on the seven-day polling schedule.
+    # Within the same year, the coordinator returns its recent verified cache
+    # without contacting ENTSO-E. The unsubscribe is removed on entry unload.
+    entry.async_on_unload(async_track_time_change(
+        hass,
+        lambda _now: hass.async_create_task(
+            capacity_coordinator.async_request_refresh(),
+            "Svenska kraftsystemet capacity year check",
+        ),
+        hour=0, minute=1, second=0,
+    ))
 
     entry.async_create_background_task(
         hass, coordinator.async_refresh(), "Svenska kraftsystemet initial refresh"

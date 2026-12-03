@@ -103,7 +103,12 @@ class InstalledCapacityCoordinator(DataUpdateCoordinator[dict]):
         year = dt_util.now().year  # Local HA year, e.g. Europe/Stockholm.
         await self._restore_once(year)
 
-        # Reuse recently verified data after an HA restart.
+        # A new calendar year must invalidate the previous year's in-memory
+        # verification even if HA has been running continuously.
+        if self._verified is not None and self._verified.get("year") != year:
+            self._verified = None
+
+        # Reuse recently verified data after an HA restart or daily check.
         # Avoid an unnecessary ENTSO-E request.
         cached = self._cached_result(year)
         if cached is not None and cached["cache_age_hours"] < 24 * 7:
@@ -126,7 +131,7 @@ class InstalledCapacityCoordinator(DataUpdateCoordinator[dict]):
                     exc, year, cached["last_successful_update_utc"],
                 )
                 return cached
-            # At year rollover, do not keep displaying an old year's verified MW.
+            # A failed new-year fetch must not retain old-year MW values.
             if self.data and self.data.get("year") != year:
                 _LOGGER.warning("No verified installed capacity yet for %d: %s", year, exc)
                 return {"year": year, "using_cached_data": False,
