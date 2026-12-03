@@ -10,7 +10,7 @@
 
 Normal requests cover four Swedish bidding zones for generation, Sweden and its four zones for load, and 11 international border pairs in both directions. Each request can fail or arrive late. Requests have a 30-second timeout, bounded concurrency and selective retry of temporary errors.
 
-From **v0.1.18 beta**, the collector independently finds the newest complete **national production** timestamp and newest valid **national load** timestamp. Every international border pair also selects its own newest common export/import timestamp. ENTSO-E's 15-minute intervals can therefore differ between groups, especially during reporting disruption.
+From **v0.1.18**, the collector independently finds the newest complete **national production** timestamp and newest valid **national load** timestamp. Every international border pair also selects its own newest common export/import timestamp. ENTSO-E's 15-minute intervals can therefore differ between groups, especially during reporting disruption.
 
 Each group has an **independent in-memory cache for less than 60 minutes** since its newest verified reporting timestamp. Re-fetching the same or older timestamp does not reset that age. Once a group has no newer validated data and its cache expires, dependent sensors become unavailable. No missing reading is treated as 0 MW. A source may be delayed even when `using_cached_data: false` – always compare `data_time_utc` with actual time.
 
