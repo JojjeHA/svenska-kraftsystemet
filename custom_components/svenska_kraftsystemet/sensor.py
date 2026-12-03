@@ -148,7 +148,17 @@ def _border_net(data, key):
 def _total_flows(data, direction):
     if len(data["flows"]) != len(BORDERS):
         return None
-    values = [v.get(direction) for v in data["flows"].values()]
+    # Every border must be reported for the exact same interval.
+    # The legacy format has no per-border timestamps and remains supported.
+    moments = data.get("flow_moments")
+    if moments is not None:
+        keys = [f"{area}_{other}" for area, other in BORDERS]
+        if any(moments.get(key) is None for key in keys):
+            return None
+        if len({moments[key] for key in keys}) != 1:
+            return None
+    values = [data["flows"].get(f"{area}_{other}", {}).get(direction)
+              for area, other in BORDERS]
     return _number(sum(values)) if all(x is not None for x in values) else None
 
 
@@ -582,6 +592,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             generation_coordinator, entry, "sweden",
             "Svensk kärnkraft aktuell produktion totalt", REACTORS,
         ))
+
     reserve_coordinator = hass.data.get(DOMAIN + "_strategic_reserve", {}).get(entry.entry_id)
     if reserve_coordinator is not None:
         sensors.extend([

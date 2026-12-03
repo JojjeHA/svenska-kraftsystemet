@@ -258,11 +258,11 @@ class EntsoeClient:
         await self.fetch(document="A65", moment=moment, area="SE3")
 
     async def collect(self) -> dict:
-        """Collect production and load independently; flows remain time-aligned.
+        """Collect independent snapshots for production, load and border flows.
 
-        Production and consumption each select the newest valid reporting
-        timestamp and keep an independent 60-minute cache. Flow handling will
-        be separated in a later development stage.
+        Each border pair must have both directional readings at a single
+        timestamp. Per-border caches never extend their lifetimes on repeats.
+        National flow totals are only valid when all borders are aligned.
         """
         now = datetime.now(timezone.utc)
         latest = _quarter_floor(now - INITIAL_REPORTING_DELAY)
@@ -377,19 +377,6 @@ class EntsoeClient:
         # The legacy moment is retained for existing sensors. It is not a
         # substitute for the two group-specific reporting timestamps.
         chosen = production_moment or load_moment
-        if chosen is None:
-            if request_errors:
-                _LOGGER.warning(
-                    "ENTSO-E returned no usable production or consumption data; "
-                    "failed requests: %s",
-                    ", ".join(
-                        f"{key} ({reason})"
-                        for key, reason in sorted(request_errors.items())
-                    ),
-                )
-            raise EntsoeAPIError(
-                "No verified production or national consumption data available"
-            )
 
         errors = list(request_errors)
         if production_result is None:
@@ -403,21 +390,85 @@ class EntsoeClient:
             if consumption.get(area) is None and f"load_{area}" not in errors:
                 errors.append(f"load_{area}_missing_at_timestamp")
 
-        # Stage 1B retains the previous flow behavior: take readings at the
-        # legacy reporting timestamp without borrowing values from other
-        # timestamps. Independent flow cache is the next stage.
+        # Each border is independent. A valid border snapshot requires both
+        # directions at the same reporting timestamp. This guarantees that
+        # individual border net flows never combine different intervals.
         flows: dict[str, dict[str, float | None]] = {}
+        flow_moments: dict[str, datetime | None] = {}
+        flow_using_cached_data: dict[str, bool] = {}
+        flow_cache_age_minutes: dict[str, float | None] = {}
+        flow_last_successful_update_utc: dict[str, str | None] = {}
+        flow_results: list[dict] = []
+
         for area, country in BORDERS:
             key = f"{area}_{country}"
-            pair: dict[str, float | None] = {}
-            for direction in ("export", "import"):
-                request_key = f"{direction}_{key}"
-                series = datasets.get(request_key)
-                value = _single_value(readings_at(series, chosen)) if series is not None else None
-                pair[direction] = value
-                if value is None and request_key not in errors:
-                    errors.append(f"{request_key}_missing_at_timestamp")
-            flows[key] = pair
+            pair_candidate = None
+            for candidate in candidates:
+                export_series = datasets.get(f"export_{key}")
+                import_series = datasets.get(f"import_{key}")
+                export = (
+                    _single_value(readings_at(export_series, candidate))
+                    if export_series is not None else None
+                )
+                imported = (
+                    _single_value(readings_at(import_series, candidate))
+                    if import_series is not None else None
+                )
+                if export is not None and imported is not None:
+                    pair_candidate = (
+                        candidate, {"export": export, "import": imported}
+                    )
+                    break
+
+            resolved = self._group_cache.resolve(
+                f"flow_{key}",
+                pair_candidate[1] if pair_candidate else {},
+                pair_candidate[0] if pair_candidate else latest,
+                checked_at,
+                valid=pair_candidate is not None,
+            )
+            if resolved:
+                flow_results.append(resolved)
+                flows[key] = resolved["values"]
+                flow_moments[key] = resolved["moment"]
+                flow_using_cached_data[key] = resolved["using_cached_data"]
+                flow_cache_age_minutes[key] = resolved["cache_age_minutes"]
+                flow_last_successful_update_utc[key] = (
+                    resolved["last_successful_update_utc"]
+                )
+            else:
+                # Missing values cannot be misinterpreted as zero or added
+                # into national totals. Keep the key for existing sensors.
+                flows[key] = {"export": None, "import": None}
+                flow_moments[key] = None
+                flow_using_cached_data[key] = False
+                flow_cache_age_minutes[key] = None
+                flow_last_successful_update_utc[key] = None
+                if f"export_{key}" not in errors:
+                    errors.append(f"export_{key}_missing_at_timestamp")
+                if f"import_{key}" not in errors:
+                    errors.append(f"import_{key}_missing_at_timestamp")
+
+        if chosen is None:
+            # Preserve flow-only data, even when both production and national
+            # consumption are unavailable.
+            chosen = next(
+                (flow_moments[key] for key in flows
+                 if flow_moments[key] is not None),
+                None,
+            )
+        if chosen is None:
+            if request_errors:
+                _LOGGER.warning(
+                    "ENTSO-E returned no usable data; failed requests: %s",
+                    ", ".join(
+                        f"{key} ({reason})"
+                        for key, reason in sorted(request_errors.items())
+                    ),
+                )
+            raise EntsoeAPIError(
+                "No verified production, consumption or border-flow data available"
+            )
 
         if not production_result:
             _LOGGER.warning(
@@ -437,7 +488,7 @@ class EntsoeClient:
 
         # Legacy metadata describes the combined result. Group-specific
         # metadata must be used to distinguish cached vs. fresh values.
-        group_results = (production_result, load_result)
+        group_results = (production_result, load_result, *flow_results)
         cached_groups = [r for r in group_results if r and r["using_cached_data"]]
         ages = [r["cache_age_minutes"] for r in cached_groups]
         verified_times = [r["last_successful_update_utc"]
@@ -450,6 +501,10 @@ class EntsoeClient:
             "production": production,
             "load": consumption,
             "flows": flows,
+            "flow_moments": flow_moments,
+            "flow_using_cached_data": flow_using_cached_data,
+            "flow_cache_age_minutes": flow_cache_age_minutes,
+            "flow_last_successful_update_utc": flow_last_successful_update_utc,
             "errors": errors,
             "using_cached_data": bool(cached_groups),
             "cache_age_minutes": max(ages, default=0.0),
