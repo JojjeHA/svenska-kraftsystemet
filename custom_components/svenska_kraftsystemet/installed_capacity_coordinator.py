@@ -102,6 +102,13 @@ class InstalledCapacityCoordinator(DataUpdateCoordinator[dict]):
     async def _async_update_data(self) -> dict:
         year = dt_util.now().year  # Local HA year, e.g. Europe/Stockholm.
         await self._restore_once(year)
+
+        # Reuse recently verified data after an HA restart.
+        # Avoid an unnecessary ENTSO-E request.
+        cached = self._cached_result(year)
+        if cached is not None and cached["cache_age_hours"] < 24 * 7:
+            return cached
+
         try:
             fresh = await self.client.fetch_year(year)
             if not isinstance(fresh, dict):
