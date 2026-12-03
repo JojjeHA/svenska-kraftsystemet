@@ -1,4 +1,3 @@
-
 """Indicative utilization of ENTSO-E reported installed capacity."""
 from __future__ import annotations
 
@@ -111,7 +110,8 @@ class InstalledCapacityUtilizationSensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self):
         production, capacity = self._values()
         data = self._capacity_coordinator.data or {}
-        moment = (self.coordinator.data or {}).get("moment")
+        production_data = self.coordinator.data or {}
+        moment = production_data.get("production_moment", production_data.get("moment"))
 
         return {
             "current_production_mw": production,
