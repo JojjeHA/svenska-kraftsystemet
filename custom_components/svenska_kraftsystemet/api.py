@@ -399,8 +399,6 @@ class EntsoeClient:
 
         data = {
             "moment": chosen,
-            "production": production,
-            "moment": chosen,
             "production_moment": chosen,
             "load_moment": chosen,
             "production": production,
