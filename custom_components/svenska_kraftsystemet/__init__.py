@@ -91,7 +91,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     strategic_reserve_coordinator = StrategicReserveCoordinator(hass, session)
     hass.data.setdefault(DOMAIN + "_strategic_reserve", {})[entry.entry_id] = strategic_reserve_coordinator
 
-        capacity_client = InstalledCapacityClient(
+    capacity_client = InstalledCapacityClient(
         session, entry.data[CONF_API_KEY]
     )
     capacity_coordinator = InstalledCapacityCoordinator(
