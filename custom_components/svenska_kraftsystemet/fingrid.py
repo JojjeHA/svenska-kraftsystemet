@@ -1,6 +1,9 @@
-"""Standalone Fingrid Open Data client for Nordic grid frequency.
 
-This module is deliberately not connected to Home Assistant's coordinator yet.
+"""Fingrid Open Data client for Nordic grid frequency.
+
+Distinguish transient retrieval failures from permanent API and
+response validation errors.
+
 API keys are sent only in the x-api-key request header, never in a URL or log.
 """
 
@@ -17,9 +20,19 @@ FINGRID_FREQUENCY_URL = "https://data.fingrid.fi/api/datasets/177/data/latest"
 FINGRID_DATASET_ID = 177
 FINGRID_TIMEOUT_SECONDS = 15
 
+TRANSIENT_HTTP_STATUSES = frozenset({
+    408, 425, 429, 500, 502, 503, 504, 599
+})
+
 
 class FingridAPIError(Exception):
     """A safe-to-log Fingrid retrieval or response validation error."""
+
+    def __init__(
+        self, message: str, *, retryable: bool = False
+    ) -> None:
+        super().__init__(message)
+        self.retryable = retryable
 
 
 @dataclass(frozen=True)
@@ -88,15 +101,31 @@ class FingridClient:
         try:
             async with self._session.get(
                 FINGRID_FREQUENCY_URL,
-                headers={"x-api-key": self._api_key, "Accept": "application/json"},
+                headers={
+                    "x-api-key": self._api_key,
+                    "Accept": "application/json",
+                },
                 timeout=ClientTimeout(total=FINGRID_TIMEOUT_SECONDS),
             ) as response:
                 if response.status != 200:
-                    raise FingridAPIError(f"Fingrid API returned HTTP {response.status}")
+                    raise FingridAPIError(
+                        f"Fingrid API returned HTTP {response.status}",
+                        retryable=(
+                            response.status in TRANSIENT_HTTP_STATUSES
+                        ),
+                    )
                 payload = await response.json(content_type=None)
+
         except (ClientError, asyncio.TimeoutError):
             # Avoid logging exception details that might contain sensitive headers.
-            raise FingridAPIError("Fingrid connection or timeout error") from None
+            raise FingridAPIError(
+                "Fingrid connection or timeout error",
+                retryable=True,
+            ) from None
+
         except (ValueError, TypeError):
-            raise FingridAPIError("Fingrid returned invalid JSON") from None
+            raise FingridAPIError(
+                "Fingrid returned invalid JSON"
+            ) from None
+
         return parse_frequency_response(payload)
