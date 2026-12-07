@@ -1,4 +1,100 @@
+
 # Version history
+
+### v0.1.19-beta.1 – Improved sensor availability and automated regression testing
+
+Addresses [issue #7](https://github.com/JojjeHA/svenska-kraftsystemet/issues/7), investigating intermittent sensor unavailability and gaps in historical graphs.
+
+#### ENTSO-E improvements
+
+- Introduce an independent synchronized national snapshot for physical import, export and net export.
+- Select the newest complete common reporting interval across all 11 international border pairs.
+- Preserve independent reporting timestamps for individual border sensors.
+- Derive synchronized national flows from existing API responses without additional ENTSO-E requests.
+- Maintain independent caches for production, consumption, individual border pairs and synchronized national flows.
+- Separate cache verification age from absolute measurement age.
+- Permit repeated valid retrieval of the same reporting timestamp to renew its verification time.
+- Accept corrected measurements for the same reporting timestamp.
+- Prevent older measurements from replacing newer verified snapshots.
+- Limit temporary cache fallback to less than 60 minutes since the last successful verification.
+- Enforce an absolute reporting timestamp age limit of six hours.
+- Preserve strict timestamp matching for reported production minus consumption.
+- Never substitute missing measurements with zero.
+
+#### Fingrid improvements
+
+- Classify temporary and permanent API failures separately.
+- Retain the last valid Nordic frequency measurement during temporary API interruptions.
+- Enforce a maximum measurement age of five minutes.
+- Preserve original measurement and publication timestamps during cache fallback.
+- Reject older, outdated and future measurements as replacement readings.
+- Do not hide authentication errors or permanent API failures behind cached readings.
+- Log transitions into cache fallback and recovery to valid measurements.
+- Preserve independent 60-second polling.
+
+#### Sensor diagnostics
+
+Expose improved data-freshness and cache diagnostics on affected existing sensors:
+
+- `data_time_utc`
+- `data_age_minutes`
+- `using_cached_data`
+- `cache_age_minutes`
+- `last_successful_update_utc`
+
+Preserve independent production and consumption timestamps and cache status on the derived power-balance sensor.
+
+Existing sensor unique IDs are preserved. No new sensor entities, API credentials or runtime dependencies are required for these improvements.
+
+#### Automated testing
+
+Introduce a permanent automated regression test suite with 136 test cases:
+
+| Test area | Test cases |
+|---|---:|
+| ENTSO-E group caching | 21 |
+| ENTSO-E API and data collection | 18 |
+| Fingrid API and response validation | 48 |
+| Home Assistant coordinators | 22 |
+| Sensor availability and diagnostics | 27 |
+| Total | 136 |
+
+- Test temporary API interruptions, cache expiration and recovery.
+- Verify measurement age limits and timestamp integrity.
+- Verify synchronized national flow calculations.
+- Reject incomplete and ambiguous source measurements.
+- Verify that valid zero values and negative net flows remain available.
+- Verify that independent coordinators do not interfere with each other.
+- Verify existing sensor unique IDs and diagnostic attributes.
+- Execute automated tests on pushes and pull requests through GitHub Actions.
+- Include Python syntax validation.
+- Use Node.js 24-compatible GitHub Actions.
+- Add an automated test status badge to the repository README.
+
+All 136 initial regression tests passed in the automated test environment.
+
+The current test environment uses Python 3.13 and Home Assistant 2025.11.3. Compatibility with newer supported Home Assistant versions requires additional verification.
+
+Tests use simulated API responses and do not require external API credentials.
+
+#### Documentation
+
+- Update README with cache behavior and automated testing information.
+- Document synchronized national power flows.
+- Explain measurement age, cache age and verification timestamps.
+- Add examples of sensor diagnostic attributes.
+- Update the Swedish electricity system dashboard documentation.
+- Add beta installation, rollback and troubleshooting instructions.
+- Document limitations related to retained measurements, historical graphs and long-term statistics.
+
+#### Beta limitations
+
+- Live operation and historical behavior must be verified before stable release.
+- Cached measurements are not new observations and may influence historical averages and long-term statistics.
+- ENTSO-E and Fingrid measurement caches are held in memory and do not survive integration reloads or Home Assistant restarts.
+- Cache expiration is evaluated during data updates; diagnostic ages are not continuously running timers.
+- Delayed, incomplete or unavailable external data remains an upstream limitation.
+- Automated regression tests do not guarantee continued external API availability.
 
 ### v0.1.18 – Stable: reported installed capacity and independent ENTSO-E data groups
 
@@ -19,7 +115,7 @@
 - Provide matching frosted-blue dashboard examples for the Swedish electricity system, nuclear generation and strategic reserve.
 - Preserve existing sensor unique IDs and nuclear monitoring behavior.
 - **Limitation:** Automatic classification of reserve activation, heightened readiness and minimum operation is not yet implemented. `Okänd` during the contract period is intentional. Published UMM data must not be interpreted as proof of activation.
-  
+
 ### v0.1.17-beta.1 – Experimental strategic reserve monitoring
 
 - Add independent Karlshamn G2 strategic-reserve diagnostics using Nord Pool UMM.
@@ -28,7 +124,7 @@
 - Recognize the verified 2026–2027 contract period and display an explicit out-of-contract state.
 - Add matching frosted-blue dashboard examples for the Swedish electricity system and strategic reserve.
 - Reserve activation is not yet automatically classified; unknown status is intentional pending verified activation messages.
-  
+
 ### v0.1.16 – Stable: actual reactor generation
 
 - Add six actual reactor-production sensors (MW): Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3.
