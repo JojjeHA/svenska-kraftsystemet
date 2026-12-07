@@ -1,3 +1,4 @@
+
 """Sensors for ENTSO-E reported Swedish electricity system data."""
 from __future__ import annotations
 
@@ -17,7 +18,11 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import FingridFrequencyCoordinator, SwedishGridCoordinator
+from . import (
+    FingridFrequencyCoordinator,
+    SwedishGridCoordinator,
+    FINGRID_MAX_MEASUREMENT_AGE,
+)
 from .nuclear import NuclearCoordinator, REACTORS
 from .reactor_generation import ReactorGenerationCoordinator, PLANT_UNITS, UNITS, MAX_MEASUREMENT_AGE
 from .const import DOMAIN, BORDERS, PRODUCTION_TYPES
@@ -135,31 +140,37 @@ def _production_minus_consumption(data):
 
 
 def _border(data, key, direction):
-    return _number(data["flows"].get(key, {}).get(direction))
+    return _number(data.get("flows", {}).get(key, {}).get(direction))
 
 
 def _border_net(data, key):
-    pair = data["flows"].get(key, {})
+    pair = data.get("flows", {}).get(key, {})
     if pair.get("export") is None or pair.get("import") is None:
         return None
     return _number(pair["export"] - pair["import"])
 
 
 def _total_flows(data, direction):
-    if len(data["flows"]) != len(BORDERS):
+    """Calculate national flows from a synchronized national snapshot."""
+    flows = data.get("national_flows", {})
+    moment = data.get("national_flow_moment")
+
+    if moment is None or len(flows) != len(BORDERS):
         return None
-    # Every border must be reported for the exact same interval.
-    # The legacy format has no per-border timestamps and remains supported.
-    moments = data.get("flow_moments")
-    if moments is not None:
-        keys = [f"{area}_{other}" for area, other in BORDERS]
-        if any(moments.get(key) is None for key in keys):
+
+    values = []
+
+    for area, other in BORDERS:
+        key = f"{area}_{other}"
+        pair = flows.get(key, {})
+
+        # Both directions must be available for every border.
+        if pair.get("export") is None or pair.get("import") is None:
             return None
-        if len({moments[key] for key in keys}) != 1:
-            return None
-    values = [data["flows"].get(f"{area}_{other}", {}).get(direction)
-              for area, other in BORDERS]
-    return _number(sum(values)) if all(x is not None for x in values) else None
+
+        values.append(pair[direction])
+
+    return _number(sum(values))
 
 
 def _total_net(data):
@@ -208,64 +219,106 @@ class SwedishGridSensor(CoordinatorEntity[SwedishGridCoordinator], SensorEntity)
         key = self._key
         group = "production"
         moment = data.get("production_moment", data.get("moment"))
-        cached = data.get("production_using_cached_data", data.get("using_cached_data", False))
-        age = data.get("production_cache_age_minutes", data.get("cache_age_minutes"))
+        cached = data.get(
+            "production_using_cached_data",
+            data.get("using_cached_data", False),
+        )
+        age = data.get(
+            "production_cache_age_minutes",
+            data.get("cache_age_minutes"),
+        )
         verified = data.get(
-            "production_last_successful_update_utc", data.get("last_successful_update_utc")
+            "production_last_successful_update_utc",
+            data.get("last_successful_update_utc"),
         )
 
         if key.startswith("load_"):
             group = "consumption"
             moment = data.get("load_moment", data.get("moment"))
-            cached = data.get("load_using_cached_data", data.get("using_cached_data", False))
-            age = data.get("load_cache_age_minutes", data.get("cache_age_minutes"))
-            verified = data.get(
-                "load_last_successful_update_utc", data.get("last_successful_update_utc")
+            cached = data.get(
+                "load_using_cached_data",
+                data.get("using_cached_data", False),
             )
+            age = data.get(
+                "load_cache_age_minutes",
+                data.get("cache_age_minutes"),
+            )
+            verified = data.get(
+                "load_last_successful_update_utc",
+                data.get("last_successful_update_utc"),
+            )
+
         elif key == "production_minus_consumption":
             group = "production_and_consumption"
             prod_moment = data.get("production_moment", data.get("moment"))
             load_moment = data.get("load_moment", data.get("moment"))
-            moment = prod_moment if prod_moment is not None and prod_moment == load_moment else None
-            cached = bool(
-                data.get("production_using_cached_data", data.get("using_cached_data", False))
-                or data.get("load_using_cached_data", data.get("using_cached_data", False))
+
+            moment = (
+                prod_moment
+                if prod_moment is not None and prod_moment == load_moment
+                else None
             )
+
+            cached = bool(
+                data.get(
+                    "production_using_cached_data",
+                    data.get("using_cached_data", False),
+                )
+                or data.get(
+                    "load_using_cached_data",
+                    data.get("using_cached_data", False),
+                )
+            )
+
             ages = [
                 v for v in (
                     data.get("production_cache_age_minutes"),
                     data.get("load_cache_age_minutes"),
                 ) if isinstance(v, (int, float))
             ]
+
             age = max(ages, default=None)
+
             # A combined result has two independently verified sources.
             verified = None
+
         elif key in ("total_export", "total_import", "total_net"):
             group = "border_flows_total"
-            moments = data.get("flow_moments")
-            if moments is not None:
-                border_keys = [f"{area}_{other}" for area, other in BORDERS]
-                timestamps = [moments.get(border) for border in border_keys]
-                moment = timestamps[0] if timestamps and all(
-                    value is not None and value == timestamps[0] for value in timestamps
-                ) else None
-                cache_flags = data.get("flow_using_cached_data", {})
-                cached = any(cache_flags.get(border, False) for border in border_keys)
-                cache_ages = data.get("flow_cache_age_minutes", {})
-                valid_ages = [cache_ages.get(border) for border in border_keys]
-                age = max((value for value in valid_ages if isinstance(value, (int, float))), default=None)
-                # Per-border verification times can differ even with matching data moments.
-                verified = None
+            moment = data.get("national_flow_moment")
+            cached = data.get("national_flow_using_cached_data", False)
+            age = data.get("national_flow_cache_age_minutes")
+            verified = data.get(
+                "national_flow_last_successful_update_utc"
+            )
+
         elif key.startswith(("export_", "import_", "net_")):
             border = key.split("_", 1)[1]
+
             if border in {f"{area}_{other}" for area, other in BORDERS}:
                 group = "border_flow"
                 moments = data.get("flow_moments")
+
                 if moments is not None:
                     moment = moments.get(border)
-                    cached = data.get("flow_using_cached_data", {}).get(border, False)
-                    age = data.get("flow_cache_age_minutes", {}).get(border)
-                    verified = data.get("flow_last_successful_update_utc", {}).get(border)
+                    cached = data.get(
+                        "flow_using_cached_data", {}
+                    ).get(border, False)
+                    age = data.get(
+                        "flow_cache_age_minutes", {}
+                    ).get(border)
+                    verified = data.get(
+                        "flow_last_successful_update_utc", {}
+                    ).get(border)
+
+        # Calculate actual measurement age at state evaluation.
+        # The original reporting timestamp is never renewed by cache use.
+        data_age = (
+            round(
+                (dt_util.utcnow() - moment).total_seconds() / 60,
+                1,
+            )
+            if moment is not None else None
+        )
 
         attrs = {
             "data_group": group,
@@ -274,12 +327,14 @@ class SwedishGridSensor(CoordinatorEntity[SwedishGridCoordinator], SensorEntity)
             "is_live": False,
             "using_cached_data": cached,
             "cache_age_minutes": age,
+            "data_age_minutes": data_age,
             "last_successful_update_utc": verified,
             "note": (
                 "Cached group data: values may be stale"
                 if cached else "Reported data; may be delayed or incomplete"
             ),
         }
+
         if key == "production_minus_consumption":
             prod_moment = data.get("production_moment", data.get("moment"))
             load_moment = data.get("load_moment", data.get("moment"))
@@ -287,6 +342,7 @@ class SwedishGridSensor(CoordinatorEntity[SwedishGridCoordinator], SensorEntity)
             attrs["consumption_time_utc"] = load_moment.isoformat() if load_moment else None
             attrs["production_using_cached_data"] = data.get("production_using_cached_data", False)
             attrs["load_using_cached_data"] = data.get("load_using_cached_data", False)
+
         if self._calculated:
             readings = _readings(data)
             attrs["reported_psr_types"] = (
@@ -295,6 +351,7 @@ class SwedishGridSensor(CoordinatorEntity[SwedishGridCoordinator], SensorEntity)
             attrs["calculation_basis"] = (
                 "Reported production in SE1-SE4; unreported categories are not assumed zero"
             )
+
         return attrs
 
 
@@ -308,8 +365,7 @@ class NordicFrequencySensor(CoordinatorEntity[FingridFrequencyCoordinator], Sens
     _attr_native_unit_of_measurement = "Hz"
     _attr_suggested_display_precision = 3
 
-    # Fingrid may publish the next observation after several polling cycles.
-    MAX_MEASUREMENT_AGE = timedelta(minutes=5)
+    MAX_MEASUREMENT_AGE = FINGRID_MAX_MEASUREMENT_AGE
 
     def __init__(self, coordinator: FingridFrequencyCoordinator, entry):
         super().__init__(coordinator)
@@ -337,19 +393,49 @@ class NordicFrequencySensor(CoordinatorEntity[FingridFrequencyCoordinator], Sens
     @property
     def extra_state_attributes(self):
         reading = self.coordinator.data
-        if reading is None:
-            return {"source": "Fingrid Open Data", "dataset_id": 177}
-        return {
+        cached = self.coordinator.using_cached_data
+        verified = self.coordinator.last_successful_update_utc
+        now = dt_util.utcnow()
+
+        attrs = {
             "source": "Fingrid Open Data",
             "dataset_id": 177,
+            "is_live": False,
+            "using_cached_data": cached,
+            "last_successful_update_utc": (
+                verified.isoformat() if verified is not None else None
+            ),
+            "cache_age_minutes": (
+                round((now - verified).total_seconds() / 60, 1)
+                if cached and verified is not None
+                else 0.0 if self.available else None
+            ),
+            "data_age_minutes": None,
+            "data_time_utc": None,
+            "note": (
+                "Cached frequency reading: values may be stale"
+                if cached else "Published frequency measurement"
+            ),
+        }
+
+        if reading is None:
+            return attrs
+
+        attrs.update({
             "measurement_start_utc": reading.period_start_utc.isoformat(),
             "measurement_time_utc": reading.period_end_utc.isoformat(),
+            "data_time_utc": reading.period_end_utc.isoformat(),
             "published_at_utc": (
                 reading.published_at_utc.isoformat()
                 if reading.published_at_utc else None
             ),
-            "is_live": False,
-        }
+            "data_age_minutes": round(
+                (now - reading.period_end_utc).total_seconds() / 60,
+                1,
+            ),
+        })
+
+        return attrs
 
 
 class NuclearReactorSensor(CoordinatorEntity[NuclearCoordinator], SensorEntity):
@@ -668,6 +754,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             StrategicReserveCapacitySensor(reserve_coordinator, entry),
             StrategicReserveMessageSensor(reserve_coordinator, entry),
         ])
+
     # ENTSO-E 14.1.B – reported installed capacity in Sweden.
     capacity_coordinator = hass.data.get(
         DOMAIN + "_installed_capacity", {}
