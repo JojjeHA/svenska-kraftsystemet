@@ -1,3 +1,4 @@
+
 """ENTSO-E data client for Svenska kraftsystemet.
 
 Select independent production and consumption reporting timestamps, retry
@@ -261,8 +262,11 @@ class EntsoeClient:
         """Collect independent snapshots for production, load and border flows.
 
         Each border pair must have both directional readings at a single
-        timestamp. Per-border caches never extend their lifetimes on repeats.
-        National flow totals are only valid when all borders are aligned.
+        timestamp. Valid repeated measurements may renew verification time,
+        but remain subject to the absolute measurement age limit.
+
+        National flows use an independent synchronized snapshot covering
+        all borders at the same reporting timestamp.
         """
         now = datetime.now(timezone.utc)
         latest = _quarter_floor(now - INITIAL_REPORTING_DELAY)
@@ -397,6 +401,7 @@ class EntsoeClient:
         flow_moments: dict[str, datetime | None] = {}
         flow_using_cached_data: dict[str, bool] = {}
         flow_cache_age_minutes: dict[str, float | None] = {}
+        flow_data_age_minutes: dict[str, float | None] = {}
         flow_last_successful_update_utc: dict[str, str | None] = {}
         flow_results: list[dict] = []
 
@@ -433,6 +438,7 @@ class EntsoeClient:
                 flow_moments[key] = resolved["moment"]
                 flow_using_cached_data[key] = resolved["using_cached_data"]
                 flow_cache_age_minutes[key] = resolved["cache_age_minutes"]
+                flow_data_age_minutes[key] = resolved["data_age_minutes"]
                 flow_last_successful_update_utc[key] = (
                     resolved["last_successful_update_utc"]
                 )
@@ -443,11 +449,63 @@ class EntsoeClient:
                 flow_moments[key] = None
                 flow_using_cached_data[key] = False
                 flow_cache_age_minutes[key] = None
+                flow_data_age_minutes[key] = None
                 flow_last_successful_update_utc[key] = None
                 if f"export_{key}" not in errors:
                     errors.append(f"export_{key}_missing_at_timestamp")
                 if f"import_{key}" not in errors:
                     errors.append(f"import_{key}_missing_at_timestamp")
+
+        # Resolve national flows independently of individual border snapshots.
+        # All borders and both directions must cover the same reporting slot.
+        national_flow_candidate = None
+
+        for candidate in candidates:
+            national_flows = {}
+
+            for area, country in BORDERS:
+                key = f"{area}_{country}"
+                export_series = datasets.get(f"export_{key}")
+                import_series = datasets.get(f"import_{key}")
+
+                export = (
+                    _single_value(readings_at(export_series, candidate))
+                    if export_series is not None else None
+                )
+                imported = (
+                    _single_value(readings_at(import_series, candidate))
+                    if import_series is not None else None
+                )
+
+                if export is None or imported is None:
+                    break
+
+                national_flows[key] = {
+                    "export": export,
+                    "import": imported,
+                }
+
+            if len(national_flows) == len(BORDERS):
+                national_flow_candidate = (
+                    candidate, national_flows
+                )
+                break
+
+        national_flow_result = self._group_cache.resolve(
+            "national_flows",
+            national_flow_candidate[1] if national_flow_candidate else {},
+            national_flow_candidate[0] if national_flow_candidate else latest,
+            checked_at,
+            valid=national_flow_candidate is not None,
+        )
+
+        if national_flow_result is None:
+            errors.append("national_flows_unavailable")
+        else:
+            flow_results.append(national_flow_result)
+
+        if chosen is None and national_flow_result is not None:
+            chosen = national_flow_result["moment"]
 
         if chosen is None:
             # Preserve flow-only data, even when both production and national
@@ -501,9 +559,42 @@ class EntsoeClient:
             "production": production,
             "load": consumption,
             "flows": flows,
+            "national_flows": (
+                national_flow_result["values"]
+                if national_flow_result else {}
+            ),
+            "national_flow_moment": (
+                national_flow_result["moment"]
+                if national_flow_result else None
+            ),
+            "national_flow_using_cached_data": (
+                national_flow_result["using_cached_data"]
+                if national_flow_result else False
+            ),
+            "national_flow_cache_age_minutes": (
+                national_flow_result["cache_age_minutes"]
+                if national_flow_result else None
+            ),
+            "national_flow_data_age_minutes": (
+                national_flow_result["data_age_minutes"]
+                if national_flow_result else None
+            ),
+            "national_flow_last_successful_update_utc": (
+                national_flow_result["last_successful_update_utc"]
+                if national_flow_result else None
+            ),
             "flow_moments": flow_moments,
             "flow_using_cached_data": flow_using_cached_data,
             "flow_cache_age_minutes": flow_cache_age_minutes,
+            "flow_data_age_minutes": flow_data_age_minutes,
+            "production_data_age_minutes": (
+                production_result["data_age_minutes"]
+                if production_result else None
+            ),
+            "load_data_age_minutes": (
+                load_result["data_age_minutes"]
+                if load_result else None
+            ),
             "flow_last_successful_update_utc": flow_last_successful_update_utc,
             "errors": errors,
             "using_cached_data": bool(cached_groups),
