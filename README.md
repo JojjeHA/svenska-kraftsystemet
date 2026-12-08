@@ -12,7 +12,7 @@ Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Ur
 
 **Latest stable release: [v0.1.19](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.19).**
 
-**Upcoming v0.1.20:** Nordic grid frequency from Statnett, automatic configuration migration, 30-second polling, four-decimal display precision and no separate frequency API key.
+**Upcoming v0.1.20:** Nordic grid frequency from Statnett, automatic configuration migration, 30-second polling, two-decimal display precision and no separate frequency API key.
 
 > **Disclaimer:** Independent community project, not affiliated with or endorsed by Svenska kraftnät, Statnett, Nord Pool, ENTSO-E, Vattenfall, OKG, or Home Assistant. Published data can be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
 
@@ -23,7 +23,7 @@ Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Ur
 - ENTSO-E collection every **15 minutes**, with selective retries, completeness checks, independent reporting timestamps and bounded group caches
 - **Since v0.1.19:** Independently synchronized national import, export and net-flow snapshots, without additional ENTSO-E API requests
 - **New in v0.1.20:** Automatic Nordic grid frequency from Statnett, independently polled every **30 seconds**, without a separate API key
-- Latest published frequency measurement with four-decimal suggested display precision, original measurement timestamp and data-age diagnostics in seconds
+- Latest published frequency measurement with two-decimal suggested display precision, original measurement timestamp and data-age diagnostics in seconds
 - Bounded frequency cache fallback during temporary API interruptions, with a maximum measurement age of five minutes
 - Automatic migration from Fingrid to Statnett, preserving existing frequency sensor and device identifiers
 - **Nord Pool UMM nuclear monitoring (no additional API key):** Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3
