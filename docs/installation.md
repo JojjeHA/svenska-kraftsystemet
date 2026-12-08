@@ -35,7 +35,7 @@ Existing entity unique IDs are preserved by the v0.1.19 cache and availability i
 
 ### Upgrade to v0.1.19 – improved sensor availability
 
-The upcoming v0.1.19 improves sensor availability during temporary API interruptions and asynchronous ENTSO-E reporting.
+Version v0.1.19 improves sensor availability during temporary API interruptions and asynchronous ENTSO-E reporting.
 
 The main improvements are:
 
@@ -86,8 +86,6 @@ Do not remove the integration or delete existing entities as a first troubleshoo
 If necessary, restore the Home Assistant backup created before upgrading.
 
 ### Upgrade to v0.1.18 – installed capacity and independent ENTSO-E data groups
-
-Version **v0.1.18** is the current stable release.
 
 This version adds five reported installed-capacity sensors and four calculated indicative utilization sensors under **Sveriges elsystem**, based on ENTSO-E 14.1.B.
 
