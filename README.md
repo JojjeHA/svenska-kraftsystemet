@@ -1,4 +1,3 @@
-
 <p align="center">
   <img src="custom_components/svenska_kraftsystemet/brand/icon@2x.png" width="200" alt="Svenska kraftsystemet logo">
 </p>
@@ -9,13 +8,13 @@
 
 An unofficial Home Assistant integration for Swedish electricity generation, consumption, international physical flows, **Nordic grid frequency**, **Swedish nuclear-reactor generation, capacity and outage information**, and experimental **strategic-reserve monitoring for Karlshamn G2**.
 
-Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data**, **Nord Pool Urgent Market Messages (UMM)**, and public nuclear-production readings published by **Vattenfall** and **OKG**.
+Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Urgent Market Messages (UMM)**, and public nuclear-production readings published by **Vattenfall** and **OKG**.
 
 **Latest stable release: [v0.1.19](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.19).**
 
-**New in v0.1.19:** Improved sensor availability, bounded cache fallback, synchronized national power flows, enhanced data-freshness diagnostics and automated regression tests.
+**Upcoming v0.1.20:** Nordic grid frequency from Statnett, automatic configuration migration, 30-second polling, four-decimal display precision and no separate frequency API key.
 
-> **Disclaimer:** Independent community project, not affiliated with or endorsed by Svenska kraftnät, Nord Pool, Fingrid, ENTSO-E, Vattenfall, OKG, or Home Assistant. Published data can be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
+> **Disclaimer:** Independent community project, not affiliated with or endorsed by Svenska kraftnät, Statnett, Nord Pool, ENTSO-E, Vattenfall, OKG, or Home Assistant. Published data can be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
 
 ## Features
 
@@ -23,15 +22,17 @@ Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data
 - National and bidding-zone electricity consumption; international physical imports, exports and net flows
 - ENTSO-E collection every **15 minutes**, with selective retries, completeness checks, independent reporting timestamps and bounded group caches
 - **Since v0.1.19:** Independently synchronized national import, export and net-flow snapshots, without additional ENTSO-E API requests
-- **Optional** Nordic grid frequency from Fingrid dataset 177: independent 60-second polling, using a separate Fingrid API key
-- **Since v0.1.19:** Bounded Fingrid cache fallback during temporary API interruptions, with a maximum measurement age of five minutes
+- **New in v0.1.20:** Automatic Nordic grid frequency from Statnett, independently polled every **30 seconds**, without a separate API key
+- Latest published frequency measurement with four-decimal suggested display precision, original measurement timestamp and data-age diagnostics in seconds
+- Bounded frequency cache fallback during temporary API interruptions, with a maximum measurement age of five minutes
+- Automatic migration from Fingrid to Statnett, preserving existing frequency sensor and device identifiers
 - **Nord Pool UMM nuclear monitoring (no additional API key):** Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3
 - **31 nuclear UMM sensors:** five per reactor (installed MW, available MW, unavailable MW, availability %, outage status), plus total installed capacity
 - UMM information such as event period, planned/unplanned classification, reason, remarks, publication time, message revision and link
 - **Since v0.1.16: 10 measured-generation sensors** — six individual reactors and four totals (Forsmark, Ringhals, Oskarshamn and Sweden)
 - Measured reactor output from **Vattenfall** (Forsmark and Ringhals) and **OKG** (Oskarshamn), polled separately every **5 minutes** with measurement timestamps and source information
 - Stale readings rejected; incomplete totals are unavailable. An actual reading of **0 MW is preserved as zero**
-- Separate coordinators mean a plant-source failure does not prevent ENTSO-E, Fingrid or UMM data collection
+- Separate coordinators mean a plant-source failure does not prevent ENTSO-E, Statnett or UMM data collection
 - **Included since stable v0.1.17 (experimental diagnostics):** Karlshamn G2 strategic-reserve diagnostics via independent Nord Pool UMM requests (SE4), with contract status, contracted MW and latest matching UMM. Its status remains deliberately **unknown** during the contract period until actual activation messages can be verified; neither UMM presence nor a production start proves reserve activation
 - **Since v0.1.18:** Five ENTSO-E 14.1.B sensors for reported installed capacity (four production groups and national total), and four indicative utilization percentage sensors. Reported units are not necessarily the complete national installed capacity; smaller units can be absent. Annual capacity data is independently collected, normally weekly, and cached across restarts for the same reporting year.
 - Optional coordinated, frosted-blue, clickable `custom:button-card` dashboards for [Sweden's electricity system](docs/grid-dashboard.md), [nuclear generation](docs/nuclear-dashboard.md), [the strategic reserve](docs/strategic-reserve-dashboard.md) and [installed-capacity utilization](docs/installed-capacity-dashboard.md)
@@ -40,7 +41,7 @@ Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data
 
 ## Data availability and reliability
 
-Version v0.1.19 improves sensor availability during temporary API interruptions and asynchronous reporting, while preserving existing data-integrity safeguards.
+Version v0.1.19 introduced improved sensor availability during temporary API interruptions and asynchronous reporting, while preserving existing data-integrity safeguards. Version v0.1.20 retains these safeguards and introduces Statnett as the Nordic grid-frequency source.
 
 ### ENTSO-E
 
@@ -52,13 +53,19 @@ Version v0.1.19 improves sensor availability during temporary API interruptions 
 - Individual border sensors can retain their own newer reporting timestamps.
 - Production-minus-consumption calculations continue to require matching reporting timestamps.
 
-### Fingrid
+### Statnett
 
-- Independent polling every 60 seconds.
+- Independent polling every 30 seconds.
+- Uses the public `Frequency/BySecond` endpoint with a three-minute lookback.
+- Selects the latest published measurement, not an average of the returned time series.
+- Validates measurement timestamps, time-series interval, sample count and the latest frequency value.
 - Temporary API interruptions may retain the last valid measurement.
 - Maximum measurement age of five minutes, evaluated during updates and sensor availability checks.
-- Authentication errors and permanent API failures are not hidden by cached readings.
+- Permanent API failures are not hidden by cached readings.
 - Original measurement timestamps are preserved.
+- No separate API key is required.
+- The published time series may contain repeated values. A recent timestamp does not guarantee a newly acquired physical measurement.
+- The integration does not provide a guaranteed real-time or operational-grade frequency feed.
 
 ### Data-freshness diagnostics
 
@@ -70,18 +77,26 @@ Affected sensors expose attributes including:
 - `cache_age_minutes`
 - `last_successful_update_utc`
 
+The Nordic frequency sensor also exposes:
+
+- `data_age_seconds`
+- `measurement_time_utc`
+- `update_interval_seconds`
+
 Cached measurements are not new observations. They may temporarily appear as unchanged values in Home Assistant history and statistics.
 
-Cache expiration is evaluated during data updates. ENTSO-E and Fingrid measurement caches are held in memory and do not survive integration reloads or Home Assistant restarts.
+Cache expiration is evaluated during data updates. ENTSO-E and Statnett measurement caches are held in memory and do not survive integration reloads or Home Assistant restarts.
 
 ## Install with HACS
 
 1. Add `https://github.com/JojjeHA/svenska-kraftsystemet` as a custom **Integration** repository in HACS.
 2. Install **Svenska kraftsystemet**, restart Home Assistant, and add the integration under **Settings → Devices & services**.
 3. Enter an **ENTSO-E Transparency Platform API token**.
-4. Optionally use **Configure** to enter a **Fingrid Open Data API key**.
+4. Starting with v0.1.20, Nordic grid frequency is included automatically through Statnett without a separate API key.
 5. The Nord Pool UMM and measured nuclear-generation sensors are included automatically; neither source needs an additional key.
-6. **v0.1.19** improves sensor availability, cache handling and synchronized national power flows. Existing entities and configurations remain unchanged. Back up Home Assistant before upgrading.
+6. When upgrading to v0.1.20, the obsolete Fingrid API key is removed automatically from the active integration configuration. The ENTSO-E API token and unrelated settings are preserved. Existing frequency sensor and device identifiers are retained.
+
+Back up Home Assistant before upgrading.
 
 Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E API token. For upgrades and entity IDs, see [installation](docs/installation.md).
 
@@ -102,13 +117,15 @@ Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E A
 
 The repository includes an automated regression test suite executed through GitHub Actions on pushes and pull requests.
 
-The initial suite contains 136 test cases covering:
+The suite covers:
 
 - ENTSO-E group caching and expiration
 - ENTSO-E data collection and synchronized national flows
-- Fingrid response validation and API error handling
-- Home Assistant data coordinators
+- Statnett response validation and API error handling
+- Frequency measurement age, cache fallback and recovery
+- Independent Home Assistant data coordinators
 - Sensor calculations, availability and diagnostic attributes
+- Configuration migration and preservation of existing identifiers
 
 Tests use simulated API responses and do not require external API credentials.
 
@@ -127,4 +144,4 @@ Test dependencies are intended for development only and are not installed as par
 
 [Issues and feature requests](https://github.com/JojjeHA/svenska-kraftsystemet/issues). Share Home Assistant version, integration version and relevant logs, but **never post API tokens or cookies**.
 
-Sources: [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/), [Fingrid Open Data](https://data.fingrid.fi/), [Nord Pool UMM](https://umm.nordpoolgroup.com/), [Vattenfall](https://karnkraft.vattenfall.se/) and [OKG](https://okg.se/). Licensed under [MIT](LICENSE).
+Sources: [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/), [Statnett](https://www.statnett.no/), [Nord Pool UMM](https://umm.nordpoolgroup.com/), [Vattenfall](https://karnkraft.vattenfall.se/) and [OKG](https://okg.se/). Licensed under [MIT](LICENSE).
