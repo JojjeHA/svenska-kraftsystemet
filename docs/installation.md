@@ -1,15 +1,15 @@
-
 # Installation and setup
 
 ## Requirements
 
 - Home Assistant **2026.11.0** or later and internet access
 - ENTSO-E Transparency Platform account and REST API token (**required**)
-- Optional Fingrid Open Data API key for Nordic grid frequency
 - Optional HACS installation
 - Optional dashboard cards: [button-card](https://github.com/custom-cards/button-card) for the four dashboard examples. **Bar Card is not required** for these examples.
 
-Nord Pool UMM **and** measured nuclear reactor production from Vattenfall/OKG require **no additional API key**.
+Starting with v0.1.20, Nordic grid frequency from Statnett is included automatically.
+
+Statnett, Nord Pool UMM and measured nuclear reactor production from Vattenfall/OKG require **no additional API key**.
 
 ## ENTSO-E API token
 
@@ -24,6 +24,9 @@ Keep this token secret; **never share it in issues, screenshots, messages or log
 3. Open **Settings → Devices & services → Add integration**.
 4. Select **Svenska kraftsystemet**, enter the ENTSO-E token and finish setup.
 5. The integration creates the **Sveriges elsystem** device and ENTSO-E entities. Initial API collection runs in the background.
+6. Starting with v0.1.20, the **Nordisk nätfrekvens** device and frequency sensor are created automatically.
+
+No separate frequency API key or configuration step is required.
 
 ## Upgrading the integration
 
@@ -31,7 +34,48 @@ Before upgrading, make a full Home Assistant backup.
 
 Install the desired integration version through HACS and restart Home Assistant.
 
-Existing entity unique IDs are preserved by the v0.1.19 cache and availability improvements. Do not delete and recreate existing entities.
+Existing entity unique IDs are preserved. Do not delete and recreate existing entities.
+
+### Upgrade to v0.1.20 – Statnett Nordic grid frequency
+
+Version v0.1.20 replaces Fingrid Open Data with Statnett as the Nordic grid-frequency source.
+
+The main improvements are:
+
+- Automatic Nordic grid frequency for all installations.
+- No separate frequency API key.
+- Independent polling every 30 seconds.
+- Latest published measurement instead of an average of the returned time series.
+- Full source measurement precision retained, with two-decimal suggested display precision.
+- Measurement-age diagnostics in seconds.
+- Bounded cache fallback with a maximum measurement age of five minutes.
+- Automatic configuration migration from version 1 to version 2.
+
+During the upgrade, Home Assistant automatically migrates the existing integration configuration.
+
+The migration:
+
+- Preserves the ENTSO-E API token.
+- Preserves unrelated configuration data and options.
+- Removes the obsolete Fingrid API key from the active integration configuration.
+- Preserves the configuration entry identity.
+- Retains the existing frequency sensor unique ID and device identifier.
+
+Users who previously enabled Fingrid should retain their existing frequency entity and associated history.
+
+Users who did not configure Fingrid receive the Nordic grid-frequency sensor automatically.
+
+Existing dashboards and automations referencing the frequency entity should continue to work without entity ID changes.
+
+Custom templates that reference Fingrid-specific attributes, such as `dataset_id`, must be updated.
+
+The frequency sensor now reports `source: Statnett`.
+
+If a custom display precision has previously been selected in Home Assistant, it may need to be adjusted manually to two decimals.
+
+No new runtime dependencies are required.
+
+**Important:** Configuration version 2 is not backward-compatible with older integration versions that expect configuration version 1. Keep a backup created before upgrading.
 
 ### Upgrade to v0.1.19 – improved sensor availability
 
@@ -69,11 +113,20 @@ To install a published beta release through HACS:
 6. Restart Home Assistant.
 7. Verify sensor availability, reporting timestamps and integration logs.
 
+When testing v0.1.20, also verify:
+
+- Existing ENTSO-E sensors remain operational.
+- The Nordic frequency sensor reports Statnett as its source.
+- Existing frequency entity IDs and historical data are retained.
+- The frequency sensor updates approximately every 30 seconds.
+- Frequency is displayed with two decimals unless a custom display precision is configured.
+- The obsolete Fingrid configuration option is no longer available.
+
 HACS menu labels may differ between versions.
 
 ### Returning to a stable release
 
-If a beta release causes problems:
+If a beta release causes problems and the configuration version is compatible with the desired stable release:
 
 1. Open Svenska kraftsystemet in HACS.
 2. Select the latest stable version using the available version selection or redownload option.
@@ -81,9 +134,17 @@ If a beta release causes problems:
 4. Restart Home Assistant.
 5. Verify integration operation.
 
-Do not remove the integration or delete existing entities as a first troubleshooting step.
+**Returning from v0.1.20 to v0.1.19 or earlier requires special care.**
 
-If necessary, restore the Home Assistant backup created before upgrading.
+Version v0.1.20 migrates the integration configuration to version 2 and removes the obsolete Fingrid credentials.
+
+Downloading an older integration version through HACS does not automatically reverse this configuration migration.
+
+Restore the Home Assistant backup created before upgrading if you need to return to a version that expects configuration version 1.
+
+Do not manually edit Home Assistant storage files.
+
+Do not remove the integration or delete existing entities as a first troubleshooting step.
 
 ### Upgrade to v0.1.18 – installed capacity and independent ENTSO-E data groups
 
@@ -133,22 +194,29 @@ These experimental diagnostics must not be used for operational decisions.
 
 See [Strategic reserve dashboard](strategic-reserve-dashboard.md).
 
-## Fingrid frequency – optional
+## Statnett Nordic grid frequency – automatic
 
-1. Obtain a key from [Fingrid Open Data](https://data.fingrid.fi/).
-2. Open **Settings → Devices & services → Svenska kraftsystemet → Configure**.
-3. Enter the optional Fingrid API key.
-4. The integration reloads and creates **Nordisk nätfrekvens**.
+Starting with v0.1.20, Nordic grid frequency is retrieved automatically from Statnett.
 
-A blank password field when reopening the dialog retains a saved key; submitting an empty field does not clear it in the current options flow.
+No account, separate API key or additional configuration step is required.
 
-Frequency is polled every 60 seconds from dataset 177.
+The integration uses the public `Frequency/BySecond` endpoint with a three-minute lookback and independent polling every 30 seconds.
 
-Failures do not stop ENTSO-E or nuclear updates.
+The latest published frequency measurement is selected from the returned time series.
 
-From v0.1.19, the last valid frequency measurement may be retained during temporary API interruptions, subject to a maximum measurement age of five minutes.
+The sensor retains the full source measurement precision and suggests a display precision of two decimals, for example **49.99 Hz**.
 
-Authentication errors and permanent API failures are not hidden by cached readings.
+The original measurement timestamp is preserved.
+
+During temporary API interruptions, the last valid measurement may be retained, subject to a maximum measurement age of five minutes.
+
+Permanent API failures are not hidden by cached readings.
+
+Frequency-source failures do not stop ENTSO-E or nuclear updates.
+
+The published time series may contain repeated values. Recent source timestamps do not guarantee newly acquired physical measurements.
+
+The integration does not provide a guaranteed real-time or operational-grade frequency feed.
 
 ## Nord Pool UMM and nuclear generation – automatic
 
@@ -172,6 +240,8 @@ Copy the directory `custom_components/svenska_kraftsystemet` into `/config/custo
 
 Keep all modules together.
 
+When manually upgrading to v0.1.20, replace the integration directory with the complete new version rather than retaining obsolete Python modules.
+
 Development and test dependencies are not required for normal integration operation.
 
 ## Optional sensors
@@ -190,13 +260,19 @@ External data may be delayed, incomplete, inconsistent or temporarily unavailabl
 
 Open the affected sensor in Home Assistant and inspect its attributes.
 
-From v0.1.19, affected ENTSO-E and Fingrid sensors expose:
+Affected ENTSO-E and Statnett sensors expose:
 
 - `data_time_utc`
 - `data_age_minutes`
 - `using_cached_data`
 - `cache_age_minutes`
 - `last_successful_update_utc`
+
+The Statnett frequency sensor additionally exposes:
+
+- `data_age_seconds`
+- `measurement_time_utc`
+- `update_interval_seconds`
 
 A sensor with `using_cached_data: true` is retaining a previously verified measurement.
 
@@ -208,7 +284,7 @@ The original measurement timestamp is preserved during cache fallback.
 
 ENTSO-E provides generation, consumption and international physical power flows.
 
-Fingrid provides optional Nordic grid frequency.
+Statnett provides Nordic grid frequency.
 
 Nord Pool, Vattenfall and OKG provide separate nuclear and strategic-reserve information.
 
