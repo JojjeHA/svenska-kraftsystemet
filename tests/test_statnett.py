@@ -15,8 +15,8 @@ def statnett(load_module):
 @pytest.fixture
 def payload():
     return {
-        "StartPointUTC": 1796753700000,
-        "EndPointUTC": 1796753702000,
+        "StartPointUTC": 1796753700000.0,
+        "EndPointUTC": 1796753702000.0,
         "PeriodTickMs": 1000,
         "Measurements": [
             49.9909,
@@ -36,6 +36,30 @@ def test_valid_response(statnett, payload):
     )
     assert reading.period_start_utc == reading.period_end_utc
     assert reading.published_at_utc is None
+
+
+@pytest.mark.parametrize(
+    "timestamp_type",
+    [int, float],
+)
+def test_valid_timestamp_formats(
+    statnett, payload, timestamp_type
+):
+    payload["StartPointUTC"] = timestamp_type(
+        payload["StartPointUTC"]
+    )
+    payload["EndPointUTC"] = timestamp_type(
+        payload["EndPointUTC"]
+    )
+
+    reading = statnett.parse_frequency_response(payload)
+
+    assert reading.value == 49.9998
+    assert reading.period_end_utc == datetime.fromtimestamp(
+        1796753702000 / 1000,
+        tz=timezone.utc,
+    )
+    assert reading.period_start_utc == reading.period_end_utc
 
 
 def test_single_measurement(statnett, payload):
@@ -96,7 +120,19 @@ def test_invalid_response(statnett, value):
 )
 @pytest.mark.parametrize(
     "value",
-    [None, True, 0, -1, "1796753700000", 1.5],
+    [
+        None,
+        True,
+        False,
+        0,
+        -1,
+        "1796753700000",
+        1.5,
+        1796753700000.5,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    ],
 )
 def test_invalid_timestamp(
     statnett, payload, field, value
