@@ -185,7 +185,7 @@ custom_fields:
           .se-foot{font-size:10px;line-height:1.5;color:#365982;border-top:1px solid #ffffff91;padding-top:10px;margin-top:16px}
           @media(max-width:480px){.se-wrap{padding:13px}.se-title{font-size:21px}.se-hero strong{font-size:29px}.se-metric-value{font-size:21px}}
         </style>
-        <div class="se-head"><div><div class="se-kicker">Svenska kraftsystemet</div><div class="se-title">Sveriges elsystem ⚡</div></div><div class="se-source">ENTSO-E · Fingrid</div></div>
+        <div class="se-head"><div><div class="se-kicker">Svenska kraftsystemet</div><div class="se-title">Sveriges elsystem ⚡</div></div><div class="se-source">ENTSO-E · Statnett</div></div>
         <div class="se-hero"><strong class="se-click" data-se-entity="${ids.total}" role="button" tabindex="0" title="Visa total produktion och historik">${mw(total)}</strong><span>rapporterad elproduktion</span></div>
         <div class="se-sub">Sveriges produktion, förbrukning och kraftflöden · rapporterade mätvärden</div>
         <div class="se-section"><div class="se-section-name">Elproduktion per kraftslag</div><div class="se-panel"><div class="se-groups">${bars}</div><div class="se-sub" style="margin-top:10px">Andel av rapporterad produktion. Saknade värden visas som —.</div></div></div>
@@ -199,7 +199,7 @@ custom_fields:
           ${metric('Export',mw(exports),ids.exports)}
           ${metric('Nettoexport',signed(net),ids.net,net===null?'Saknad flödesuppgift':net<0?'Negativt värde = nettoimport':net>0?'Positivt värde = nettoexport':'Ut- och inflöde lika')}
         </div></div>
-        <div class="se-section"><div class="se-section-name">Nordisk nätfrekvens</div><div class="se-panel se-frequency se-click" data-se-entity="${ids.frequency}" role="button" tabindex="0" title="Visa nätfrekvensens historik">${freqSvg}<div class="se-freq-note">Fingrid · ${timeLabel ? 'senaste mätning ' + timeLabel : 'mättid saknas'}</div></div></div>
-        <div class="se-foot">Kraftslag, elbalans och flöden bygger på rapporterad ENTSO-E-data och kan vara fördröjda eller ofullständiga. Produktion minus förbrukning är inte en prognos för effektbrist. Frekvensvärdet kommer från Fingrid. Okända mätvärden ersätts aldrig med 0.</div>
+        <div class="se-section"><div class="se-section-name">Nordisk nätfrekvens</div><div class="se-panel se-frequency se-click" data-se-entity="${ids.frequency}" role="button" tabindex="0" title="Visa nätfrekvensens historik">${freqSvg}<div class="se-freq-note">Statnett · ${timeLabel ? 'senaste mätning ' + timeLabel : 'mättid saknas'}</div></div></div>
+        <div class="se-foot">Kraftslag, elbalans och flöden bygger på rapporterad ENTSO-E-data och kan vara fördröjda eller ofullständiga. Produktion minus förbrukning är inte en prognos för effektbrist. Frekvensvärdet kommer från Statnett. Okända mätvärden ersätts aldrig med 0.</div>
       </div>`;
     ]]]
