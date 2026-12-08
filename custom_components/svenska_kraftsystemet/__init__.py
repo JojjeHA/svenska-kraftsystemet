@@ -153,7 +153,40 @@ class FingridFrequencyCoordinator(DataUpdateCoordinator[FrequencyReading]):
 
         return reading
 
+async def async_migrate_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+) -> bool:
+    """Migrate existing entries to the Statnett configuration."""
 
+    if entry.version > 2:
+        _LOGGER.error(
+            "Unsupported configuration version: %s",
+            entry.version,
+        )
+        return False
+
+    if entry.version == 1:
+        data = dict(entry.data)
+        options = dict(entry.options)
+
+        # Remove obsolete Fingrid credentials while preserving
+        # ENTSO-E credentials and all unrelated settings.
+        data.pop("fingrid_api_key", None)
+        options.pop("fingrid_api_key", None)
+
+        hass.config_entries.async_update_entry(
+            entry,
+            data=data,
+            options=options,
+            version=2,
+        )
+
+        _LOGGER.info(
+            "Configuration migrated to version 2 (Statnett)"
+        )
+
+    return True
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
