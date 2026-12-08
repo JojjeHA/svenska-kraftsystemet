@@ -469,7 +469,7 @@ async def test_frequency_sensor_value_and_attributes(
     assert entity.native_value == 49.9876
     assert entity.native_unit_of_measurement == "Hz"
     assert entity.unique_id == "test-entry_nordic_frequency"
-    assert entity.suggested_display_precision == 4
+    assert entity.suggested_display_precision == 2
 
     attrs = entity.extra_state_attributes
 
