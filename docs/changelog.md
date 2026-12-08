@@ -1,6 +1,21 @@
 
 # Version history
 
+### v0.1.20-beta.2 – Statnett timestamp compatibility fix
+
+Fix an API response validation issue discovered during practical testing of v0.1.20-beta.1.
+
+- Accept Statnett Unix timestamps represented as integral floating-point values.
+- Preserve support for integer timestamps.
+- Continue rejecting fractional, negative, non-finite and non-numeric timestamps.
+- Update simulated API responses to match the actual Statnett JSON format.
+- Extend automated regression tests for valid and invalid timestamp formats.
+- Preserve existing measurement validation, cache handling and polling behavior.
+
+No changes to configuration migration, entity identifiers, runtime dependencies or polling intervals.
+
+Existing v0.1.20-beta.1 installations can upgrade without additional configuration changes.
+
 ### v0.1.20-beta.1 – Statnett Nordic grid frequency
 
 Replace Fingrid Open Data with Statnett as the Nordic grid-frequency source.
