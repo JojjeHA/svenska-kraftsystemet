@@ -366,7 +366,7 @@ class NordicFrequencySensor(
     _attr_icon = "mdi:sine-wave"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = "Hz"
-    _attr_suggested_display_precision = 4
+    _attr_suggested_display_precision = 2
 
     MAX_MEASUREMENT_AGE = STATNETT_MAX_MEASUREMENT_AGE
 
