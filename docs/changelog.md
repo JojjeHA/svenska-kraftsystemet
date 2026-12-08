@@ -63,6 +63,8 @@ No additional runtime dependencies are introduced.
 - Remove obsolete Fingrid-specific tests.
 - Preserve existing ENTSO-E regression test coverage.
 
+  All 164 automated regression tests passed in the GitHub Actions test environment.
+
 #### Documentation and dashboards
 
 - Update README, installation instructions and sensor documentation.
