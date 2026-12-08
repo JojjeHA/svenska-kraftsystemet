@@ -11,9 +11,9 @@ An unofficial Home Assistant integration for Swedish electricity generation, con
 
 Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data**, **Nord Pool Urgent Market Messages (UMM)**, and public nuclear-production readings published by **Vattenfall** and **OKG**.
 
-**Latest stable release: [v0.1.18](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.18).**
+**Latest stable release: [v0.1.19](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.19).**
 
-**Upcoming v0.1.19:** Improved sensor availability, bounded cache fallback, synchronized national power flows, enhanced data-freshness diagnostics and automated regression tests.
+**New in v0.1.19:** Improved sensor availability, bounded cache fallback, synchronized national power flows, enhanced data-freshness diagnostics and automated regression tests.
 
 > **Disclaimer:** Independent community project, not affiliated with or endorsed by Svenska kraftnät, Nord Pool, Fingrid, ENTSO-E, Vattenfall, OKG, or Home Assistant. Published data can be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
 
@@ -22,9 +22,9 @@ Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data
 - Reported generation by production type from ENTSO-E in SE1–SE4; calculated nuclear/hydro/wind/other totals and shares
 - National and bidding-zone electricity consumption; international physical imports, exports and net flows
 - ENTSO-E collection every **15 minutes**, with selective retries, completeness checks, independent reporting timestamps and bounded group caches
-- **Upcoming v0.1.19:** Independently synchronized national import, export and net-flow snapshots, without additional ENTSO-E API requests
+- **Since v0.1.19:** Independently synchronized national import, export and net-flow snapshots, without additional ENTSO-E API requests
 - **Optional** Nordic grid frequency from Fingrid dataset 177: independent 60-second polling, using a separate Fingrid API key
-- **Upcoming v0.1.19:** Bounded Fingrid cache fallback during temporary API interruptions, with a maximum measurement age of five minutes
+- **Since v0.1.19:** Bounded Fingrid cache fallback during temporary API interruptions, with a maximum measurement age of five minutes
 - **Nord Pool UMM nuclear monitoring (no additional API key):** Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3
 - **31 nuclear UMM sensors:** five per reactor (installed MW, available MW, unavailable MW, availability %, outage status), plus total installed capacity
 - UMM information such as event period, planned/unplanned classification, reason, remarks, publication time, message revision and link
@@ -40,7 +40,7 @@ Data sources are **ENTSO-E Transparency Platform**, optional **Fingrid Open Data
 
 ## Data availability and reliability
 
-The upcoming v0.1.19 improves sensor availability during temporary API interruptions and asynchronous reporting, while preserving existing data-integrity safeguards.
+Version v0.1.19 improves sensor availability during temporary API interruptions and asynchronous reporting, while preserving existing data-integrity safeguards.
 
 ### ENTSO-E
 
@@ -81,7 +81,7 @@ Cache expiration is evaluated during data updates. ENTSO-E and Fingrid measureme
 3. Enter an **ENTSO-E Transparency Platform API token**.
 4. Optionally use **Configure** to enter a **Fingrid Open Data API key**.
 5. The Nord Pool UMM and measured nuclear-generation sensors are included automatically; neither source needs an additional key.
-6. Stable v0.1.17 includes experimental Karlshamn G2 reserve diagnostics. **v0.1.18** adds reported installed-capacity sensors and independent ENTSO-E timestamps; back up Home Assistant before upgrading.
+6. **v0.1.19** improves sensor availability, cache handling and synchronized national power flows. Existing entities and configurations remain unchanged. Back up Home Assistant before upgrading.
 
 Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E API token. For upgrades and entity IDs, see [installation](docs/installation.md).
 
