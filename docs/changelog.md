@@ -1,6 +1,23 @@
 
 # Version history
 
+### v0.1.19 – Improved sensor availability and reliability
+
+Stable release of v0.1.19-beta.1.
+
+- Improved ENTSO-E and Fingrid cache handling during temporary API interruptions.
+- Synchronized national import, export and net-flow calculations.
+- Improved measurement age validation and data-freshness diagnostics.
+- Introduced 136 automated regression tests.
+- Updated documentation.
+
+Real-world beta testing confirmed cache activation during temporary communication failures and correct rejection of outdated Fingrid measurements.
+
+Existing entities, configurations and API requirements remain unchanged. No additional API requests or runtime dependencies are introduced.
+
+No functional code changes compared with v0.1.19-beta.1.
+
+Related issue: [#7](https://github.com/JojjeHA/svenska-kraftsystemet/issues/7).
 ### v0.1.19-beta.1 – Improved sensor availability and automated regression testing
 
 Addresses [issue #7](https://github.com/JojjeHA/svenska-kraftsystemet/issues/7), investigating intermittent sensor unavailability and gaps in historical graphs.
