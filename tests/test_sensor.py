@@ -22,7 +22,87 @@ from custom_components.svenska_kraftsystemet.statnett_coordinator import (
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 MOMENT = NOW - timedelta(minutes=45)
 PREVIOUS = MOMENT - timedelta(minutes=15)
+@pytest.fixture
+def entry():
+    return SimpleNamespace(entry_id="test-entry")
 
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Provide deterministic sensor evaluation time."""
+    clock = SimpleNamespace(now=NOW)
+
+    monkeypatch.setattr(
+        sensor.dt_util,
+        "utcnow",
+        lambda: clock.now,
+    )
+
+    return clock
+
+
+@pytest.fixture
+def grid_data():
+    """Create independent border and national snapshots."""
+
+    flows = {
+        f"{area}_{country}": {
+            "export": 100.0,
+            "import": 20.0,
+        }
+        for area, country in sensor.BORDERS
+    }
+
+    national_flows = {
+        f"{area}_{country}": {
+            "export": 80.0,
+            "import": 10.0,
+        }
+        for area, country in sensor.BORDERS
+    }
+
+    production = {
+        area: {
+            "B12": 1000.0,
+            "B14": 500.0,
+            "B19": 300.0,
+            "B20": 100.0,
+        }
+        for area in sensor.SWEDISH_AREAS
+    }
+
+    return {
+        "moment": MOMENT,
+        "production": production,
+        "production_moment": MOMENT,
+        "production_using_cached_data": False,
+        "production_cache_age_minutes": 0.0,
+        "production_last_successful_update_utc": NOW.isoformat(),
+        "load": {"SE": 6000.0},
+        "load_moment": MOMENT,
+        "load_using_cached_data": False,
+        "load_cache_age_minutes": 0.0,
+        "load_last_successful_update_utc": NOW.isoformat(),
+        "flows": flows,
+        "flow_moments": {
+            key: MOMENT for key in flows
+        },
+        "flow_using_cached_data": {
+            key: False for key in flows
+        },
+        "flow_cache_age_minutes": {
+            key: 0.0 for key in flows
+        },
+        "flow_last_successful_update_utc": {
+            key: NOW.isoformat() for key in flows
+        },
+        "national_flows": national_flows,
+        "national_flow_moment": PREVIOUS,
+        "national_flow_using_cached_data": False,
+        "national_flow_cache_age_minutes": 0.0,
+        "national_flow_last_successful_update_utc": NOW.isoformat(),
+        "errors": [],
+    }
 @pytest.fixture
 def grid_environment(hass, entry, clock, grid_data):
     coordinator = SwedishGridCoordinator(
