@@ -43,7 +43,7 @@ Vid tillfälliga störningar hos dataleverantörerna kan senast verifierade mät
 |---|---|
 | ENTSO-E | Mindre än 60 minuter sedan senaste lyckade verifiering |
 | ENTSO-E | Mätvärdet får vara högst sex timmar gammalt |
-| Fingrid | Mätvärdet får vara högst fem minuter gammalt |
+| Statnett | Mätvärdet får vara högst fem minuter gammalt |
 
 När giltigt underlag saknas och tillämpliga åldersgränser har passerats blir berörda sensorer otillgängliga.
 
@@ -51,7 +51,7 @@ När giltigt underlag saknas och tillämpliga åldersgränser har passerats blir
 
 Klicka på ett värde i kortet för att öppna motsvarande sensor.
 
-Berörda ENTSO-E- och Fingrid-sensorer har följande diagnostiska attribut:
+Berörda ENTSO-E- och Statnett-sensorer har följande diagnostiska attribut:
 
 | Attribut | Betydelse |
 |---|---|
