@@ -1,6 +1,97 @@
 
 # Version history
 
+### v0.1.20-beta.1 – Statnett Nordic grid frequency
+
+Replace Fingrid Open Data with Statnett as the Nordic grid-frequency source.
+
+#### Statnett integration
+
+- Include Nordic grid frequency automatically in all installations.
+- Remove the requirement for a separate frequency API key.
+- Introduce an independent Statnett API client and frequency coordinator.
+- Use the public Frequency/BySecond endpoint.
+- Reduce the polling interval from 60 to 30 seconds.
+- Request a three-minute measurement window with a 15-second request timeout.
+- Select the latest published frequency measurement rather than averaging the returned time series.
+- Retain the full source measurement precision with a suggested display precision of two decimals.
+- Validate response structure, timestamps, measurement interval, sample count and frequency value.
+
+#### Reliability and cache handling
+
+- Retain bounded cache fallback during temporary API interruptions.
+- Enforce a maximum measurement age of five minutes.
+- Preserve the original measurement timestamp during cache fallback.
+- Reject outdated, future and chronologically inconsistent measurements.
+- Distinguish temporary API failures from permanent errors.
+- Do not hide permanent API failures behind cached readings.
+- Preserve independent operation of ENTSO-E, Statnett and other data sources.
+- Log transitions into cache fallback and recovery to valid measurements.
+
+#### Sensor diagnostics
+
+- Change the frequency data source to Statnett.
+- Introduce measurement-age diagnostics in seconds through data_age_seconds.
+- Expose the configured polling interval through update_interval_seconds.
+- Preserve existing measurement timestamps and cache diagnostic attributes.
+- Remove the obsolete Fingrid-specific dataset_id attribute.
+- Retain published_at_utc as null because the source does not provide a separate publication timestamp.
+- Preserve the existing frequency sensor unique ID and device identifier.
+
+#### Automatic configuration migration
+
+- Increase the configuration entry version from 1 to 2.
+- Automatically remove obsolete Fingrid credentials from configuration data and options.
+- Preserve ENTSO-E credentials and unrelated configuration settings.
+- Preserve the existing configuration entry identity.
+- Remove the obsolete Fingrid configuration options.
+- Automatically create the Nordic frequency sensor for installations that did not previously configure Fingrid.
+
+Existing frequency entities and their associated history are intended to be preserved.
+
+No additional runtime dependencies are introduced.
+
+#### Automated regression testing
+
+- Add Statnett API response validation tests.
+- Add frequency coordinator tests for measurement age, cache fallback and recovery.
+- Update frequency sensor availability and diagnostic attribute tests.
+- Verify two-decimal suggested display precision without rounding the underlying measurement.
+- Verify preservation of existing sensor and device identifiers.
+- Add configuration migration tests.
+- Verify independent operation during both ENTSO-E and Statnett failures.
+- Remove obsolete Fingrid-specific tests.
+- Preserve existing ENTSO-E regression test coverage.
+
+#### Documentation and dashboards
+
+- Update README, installation instructions and sensor documentation.
+- Document Statnett measurement freshness, cache behavior and API limitations.
+- Update Swedish and English configuration strings.
+- Update the Swedish electricity system dashboard data-source labels.
+- Preserve the existing dashboard layout and frequency entity reference.
+- Document configuration migration and rollback requirements.
+
+#### Beta limitations
+
+- Existing entity identity and historical data retention must be verified in a running Home Assistant installation.
+- Published frequency values may repeat across consecutive source timestamps.
+- Recent source timestamps do not guarantee newly acquired physical measurements.
+- The integration does not provide a guaranteed real-time or operational-grade frequency feed.
+- Normal polling corresponds to approximately 2880 Statnett API requests per day per continuously running installation.
+- Statnett API usage conditions and permitted request rates require verification before stable release.
+- Cached measurements may influence historical graphs and long-term statistics.
+- The automated test environment uses Python 3.13 and Home Assistant 2025.11.3.
+
+#### Important rollback information
+
+Version v0.1.20 introduces configuration entry version 2.
+
+Returning to v0.1.19 or earlier may require restoring a Home Assistant backup created before upgrading.
+
+Downloading an older integration version through HACS does not automatically reverse configuration migration.
+
+Create a full Home Assistant backup before installing this beta.
 ### v0.1.19 – Improved sensor availability and reliability
 
 Stable release of v0.1.19-beta.1.
