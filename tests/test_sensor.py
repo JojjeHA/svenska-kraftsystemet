@@ -23,6 +23,339 @@ NOW = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 MOMENT = NOW - timedelta(minutes=45)
 PREVIOUS = MOMENT - timedelta(minutes=15)
 
+@pytest.fixture
+def grid_environment(hass, entry, clock, grid_data):
+    coordinator = SwedishGridCoordinator(
+        hass, AsyncMock()
+    )
+
+    coordinator.async_set_updated_data(grid_data)
+
+    def create(key, getter):
+        return sensor.SwedishGridSensor(
+            coordinator,
+            entry,
+            key,
+            key,
+            getter,
+        )
+
+    return coordinator, create, grid_data
+
+
+@pytest.mark.parametrize(
+    ("key", "getter", "per_border"),
+    [
+        (
+            "total_export",
+            lambda d: sensor._total_flows(d, "export"),
+            80.0,
+        ),
+        (
+            "total_import",
+            lambda d: sensor._total_flows(d, "import"),
+            10.0,
+        ),
+        (
+            "total_net",
+            sensor._total_net,
+            70.0,
+        ),
+    ],
+)
+async def test_national_totals_use_synchronized_snapshot(
+    grid_environment, key, getter, per_border
+):
+    coordinator, create, data = grid_environment
+
+    entity = create(key, getter)
+
+    assert entity.available is True
+    assert entity.native_value == (
+        per_border * len(sensor.BORDERS)
+    )
+
+    attrs = entity.extra_state_attributes
+
+    assert attrs["data_group"] == "border_flows_total"
+    assert attrs["data_time_utc"] == PREVIOUS.isoformat()
+    assert attrs["data_age_minutes"] == 60.0
+    assert attrs["using_cached_data"] is False
+    assert attrs["cache_age_minutes"] == 0.0
+    assert (
+        attrs["last_successful_update_utc"]
+        == NOW.isoformat()
+    )
+
+
+async def test_individual_border_uses_own_snapshot(
+    grid_environment,
+):
+    coordinator, create, data = grid_environment
+
+    area, country = sensor.BORDERS[0]
+    key = f"{area}_{country}"
+
+    entity = create(
+        f"export_{key}",
+        lambda d: sensor._border(d, key, "export"),
+    )
+
+    assert entity.available is True
+    assert entity.native_value == 100.0
+
+    attrs = entity.extra_state_attributes
+
+    assert attrs["data_group"] == "border_flow"
+    assert attrs["data_time_utc"] == MOMENT.isoformat()
+    assert attrs["data_age_minutes"] == 45.0
+
+
+@pytest.mark.parametrize(
+    "missing",
+    ["border", "export", "import", "timestamp"],
+)
+async def test_incomplete_national_snapshot_is_unavailable(
+    grid_environment, missing
+):
+    coordinator, create, data = grid_environment
+
+    area, country = sensor.BORDERS[0]
+    key = f"{area}_{country}"
+
+    if missing == "border":
+        data["national_flows"].pop(key)
+    elif missing == "timestamp":
+        data["national_flow_moment"] = None
+    else:
+        data["national_flows"][key][missing] = None
+
+    coordinator.async_set_updated_data(data)
+
+    for getter in (
+        lambda d: sensor._total_flows(d, "export"),
+        lambda d: sensor._total_flows(d, "import"),
+        sensor._total_net,
+    ):
+        entity = create("total_net", getter)
+
+        assert entity.native_value is None
+        assert entity.available is False
+
+
+async def test_missing_national_snapshot_has_no_legacy_fallback(
+    grid_environment,
+):
+    coordinator, create, data = grid_environment
+
+    data.pop("national_flows")
+    data.pop("national_flow_moment")
+
+    coordinator.async_set_updated_data(data)
+
+    entity = create(
+        "total_export",
+        lambda d: sensor._total_flows(d, "export"),
+    )
+
+    assert data["flows"]
+    assert entity.native_value is None
+    assert entity.available is False
+
+
+async def test_zero_flow_is_available(grid_environment):
+    coordinator, create, data = grid_environment
+
+    for pair in data["national_flows"].values():
+        pair["export"] = 0.0
+        pair["import"] = 0.0
+
+    coordinator.async_set_updated_data(data)
+
+    entity = create("total_net", sensor._total_net)
+
+    assert entity.native_value == 0.0
+    assert entity.available is True
+
+
+async def test_negative_net_flow_is_valid(grid_environment):
+    coordinator, create, data = grid_environment
+
+    for pair in data["national_flows"].values():
+        pair["export"] = 10.0
+        pair["import"] = 80.0
+
+    coordinator.async_set_updated_data(data)
+
+    entity = create("total_net", sensor._total_net)
+
+    assert entity.native_value == (
+        -70.0 * len(sensor.BORDERS)
+    )
+    assert entity.available is True
+
+
+async def test_national_cache_diagnostics(
+    grid_environment, clock
+):
+    coordinator, create, data = grid_environment
+
+    clock.now = NOW + timedelta(minutes=15)
+
+    data["national_flow_using_cached_data"] = True
+    data["national_flow_cache_age_minutes"] = 15.0
+
+    coordinator.async_set_updated_data(data)
+
+    entity = create("total_net", sensor._total_net)
+
+    attrs = entity.extra_state_attributes
+
+    assert entity.available is True
+    assert attrs["using_cached_data"] is True
+    assert attrs["cache_age_minutes"] == 15.0
+    assert attrs["data_age_minutes"] == 75.0
+    assert attrs["data_time_utc"] == PREVIOUS.isoformat()
+    assert (
+        attrs["last_successful_update_utc"]
+        == NOW.isoformat()
+    )
+
+
+async def test_border_cache_diagnostics(
+    grid_environment, clock
+):
+    coordinator, create, data = grid_environment
+
+    area, country = sensor.BORDERS[0]
+    key = f"{area}_{country}"
+
+    clock.now = NOW + timedelta(minutes=15)
+
+    data["flow_using_cached_data"][key] = True
+    data["flow_cache_age_minutes"][key] = 15.0
+
+    coordinator.async_set_updated_data(data)
+
+    entity = create(
+        f"net_{key}",
+        lambda d: sensor._border_net(d, key),
+    )
+
+    attrs = entity.extra_state_attributes
+
+    assert entity.native_value == 80.0
+    assert entity.available is True
+    assert attrs["using_cached_data"] is True
+    assert attrs["cache_age_minutes"] == 15.0
+    assert attrs["data_age_minutes"] == 60.0
+    assert attrs["data_time_utc"] == MOMENT.isoformat()
+
+
+async def test_production_and_load_diagnostics(
+    grid_environment, clock
+):
+    coordinator, create, data = grid_environment
+
+    clock.now = NOW + timedelta(minutes=15)
+
+    data["load_using_cached_data"] = True
+    data["load_cache_age_minutes"] = 15.0
+
+    coordinator.async_set_updated_data(data)
+
+    production = create(
+        "production_total",
+        sensor._total_production,
+    )
+
+    load = create(
+        "load_SE",
+        lambda d: d.get("load", {}).get("SE"),
+    )
+
+    assert production.native_value == 7600.0
+    assert load.native_value == 6000.0
+
+    assert (
+        production.extra_state_attributes["using_cached_data"]
+        is False
+    )
+
+    attrs = load.extra_state_attributes
+
+    assert attrs["data_group"] == "consumption"
+    assert attrs["using_cached_data"] is True
+    assert attrs["cache_age_minutes"] == 15.0
+    assert attrs["data_age_minutes"] == 60.0
+
+
+async def test_production_balance_with_matching_timestamps(
+    grid_environment,
+):
+    coordinator, create, data = grid_environment
+
+    entity = create(
+        "production_minus_consumption",
+        sensor._production_minus_consumption,
+    )
+
+    assert entity.available is True
+    assert entity.native_value == 1600.0
+
+    attrs = entity.extra_state_attributes
+
+    assert attrs["data_time_utc"] == MOMENT.isoformat()
+    assert attrs["production_time_utc"] == MOMENT.isoformat()
+    assert attrs["consumption_time_utc"] == MOMENT.isoformat()
+
+
+async def test_production_balance_rejects_mixed_timestamps(
+    grid_environment,
+):
+    coordinator, create, data = grid_environment
+
+    data["load_moment"] = PREVIOUS
+
+    coordinator.async_set_updated_data(data)
+
+    entity = create(
+        "production_minus_consumption",
+        sensor._production_minus_consumption,
+    )
+
+    assert entity.native_value is None
+    assert entity.available is False
+
+    attrs = entity.extra_state_attributes
+
+    assert attrs["data_time_utc"] is None
+    assert attrs["production_time_utc"] == MOMENT.isoformat()
+    assert attrs["consumption_time_utc"] == PREVIOUS.isoformat()
+
+
+async def test_coordinator_failure_overrides_grid_value(
+    grid_environment,
+):
+    coordinator, create, data = grid_environment
+
+    entity = create("total_net", sensor._total_net)
+
+    assert entity.available is True
+
+    coordinator.last_update_success = False
+
+    assert entity.available is False
+
+
+async def test_grid_sensor_unique_id_is_preserved(
+    grid_environment,
+):
+    coordinator, create, data = grid_environment
+
+    entity = create("total_net", sensor._total_net)
+
+    assert entity.unique_id == "test-entry_total_net"
 
 @pytest.fixture
 def frequency_environment(hass, entry, clock):
