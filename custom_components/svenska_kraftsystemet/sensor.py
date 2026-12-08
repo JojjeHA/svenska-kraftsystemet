@@ -18,10 +18,10 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import (
-    FingridFrequencyCoordinator,
-    SwedishGridCoordinator,
-    FINGRID_MAX_MEASUREMENT_AGE,
+from . import SwedishGridCoordinator
+from .statnett_coordinator import (
+    StatnettFrequencyCoordinator,
+    STATNETT_MAX_MEASUREMENT_AGE,
 )
 from .nuclear import NuclearCoordinator, REACTORS
 from .reactor_generation import ReactorGenerationCoordinator, PLANT_UNITS, UNITS, MAX_MEASUREMENT_AGE
@@ -355,39 +355,59 @@ class SwedishGridSensor(CoordinatorEntity[SwedishGridCoordinator], SensorEntity)
         return attrs
 
 
-class NordicFrequencySensor(CoordinatorEntity[FingridFrequencyCoordinator], SensorEntity):
-    """Published Nordic synchronous-area frequency from Fingrid."""
+class NordicFrequencySensor(
+    CoordinatorEntity[StatnettFrequencyCoordinator],
+    SensorEntity,
+):
+    """Published Nordic synchronous-area frequency from Statnett."""
 
     _attr_has_entity_name = False
     _attr_name = "Nordisk nätfrekvens"
     _attr_icon = "mdi:sine-wave"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = "Hz"
-    _attr_suggested_display_precision = 3
+    _attr_suggested_display_precision = 4
 
-    MAX_MEASUREMENT_AGE = FINGRID_MAX_MEASUREMENT_AGE
+    MAX_MEASUREMENT_AGE = STATNETT_MAX_MEASUREMENT_AGE
 
-    def __init__(self, coordinator: FingridFrequencyCoordinator, entry):
+    def __init__(
+        self,
+        coordinator: StatnettFrequencyCoordinator,
+        entry,
+    ):
         super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_nordic_frequency"
+
+        self._attr_unique_id = (
+            f"{entry.entry_id}_nordic_frequency"
+        )
+
+        # Preserve the legacy device identifier for existing installations.
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{entry.entry_id}_fingrid")},
             name="Nordisk nätfrekvens",
-            manufacturer="Fingrid Open Data",
-            model="Nordic frequency dataset 177",
+            manufacturer="Statnett",
+            model="Nordic grid frequency",
         )
 
     @property
     def available(self):
         reading = self.coordinator.data
+
         if not super().available or reading is None:
             return False
+
         age = dt_util.utcnow() - reading.period_end_utc
-        return timedelta(0) <= age <= self.MAX_MEASUREMENT_AGE
+
+        return (
+            timedelta(0)
+            <= age
+            <= self.MAX_MEASUREMENT_AGE
+        )
 
     @property
     def native_value(self):
         reading = self.coordinator.data
+
         return reading.value if reading is not None else None
 
     @property
@@ -398,39 +418,59 @@ class NordicFrequencySensor(CoordinatorEntity[FingridFrequencyCoordinator], Sens
         now = dt_util.utcnow()
 
         attrs = {
-            "source": "Fingrid Open Data",
-            "dataset_id": 177,
+            "source": "Statnett",
             "is_live": False,
+            "update_interval_seconds": 30,
             "using_cached_data": cached,
             "last_successful_update_utc": (
-                verified.isoformat() if verified is not None else None
+                verified.isoformat()
+                if verified is not None else None
             ),
             "cache_age_minutes": (
-                round((now - verified).total_seconds() / 60, 1)
+                round(
+                    (now - verified).total_seconds() / 60,
+                    1,
+                )
                 if cached and verified is not None
                 else 0.0 if self.available else None
             ),
             "data_age_minutes": None,
+            "data_age_seconds": None,
             "data_time_utc": None,
             "note": (
                 "Cached frequency reading: values may be stale"
-                if cached else "Published frequency measurement"
+                if cached
+                else "Published frequency measurement"
             ),
         }
 
         if reading is None:
             return attrs
 
+        age_seconds = (
+            now - reading.period_end_utc
+        ).total_seconds()
+
         attrs.update({
-            "measurement_start_utc": reading.period_start_utc.isoformat(),
-            "measurement_time_utc": reading.period_end_utc.isoformat(),
-            "data_time_utc": reading.period_end_utc.isoformat(),
+            "measurement_start_utc": (
+                reading.period_start_utc.isoformat()
+            ),
+            "measurement_time_utc": (
+                reading.period_end_utc.isoformat()
+            ),
+            "data_time_utc": (
+                reading.period_end_utc.isoformat()
+            ),
             "published_at_utc": (
                 reading.published_at_utc.isoformat()
                 if reading.published_at_utc else None
             ),
             "data_age_minutes": round(
-                (now - reading.period_end_utc).total_seconds() / 60,
+                age_seconds / 60,
+                1,
+            ),
+            "data_age_seconds": round(
+                age_seconds,
                 1,
             ),
         })
@@ -715,10 +755,18 @@ async def async_setup_entry(hass, entry, async_add_entities):
         coordinator, entry, "total_net", "Nettoexport Sverige", _total_net,
     ))
 
-    # Fingrid is optional and uses its own coordinator, not ENTSO-E runtime_data.
-    fingrid_coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
-    if fingrid_coordinator is not None:
-        sensors.append(NordicFrequencySensor(fingrid_coordinator, entry))
+    # Statnett frequency uses an independent coordinator.
+    frequency_coordinator = hass.data.get(
+        DOMAIN, {}
+    ).get(entry.entry_id)
+
+    if frequency_coordinator is not None:
+        sensors.append(
+            NordicFrequencySensor(
+                frequency_coordinator,
+                entry,
+            )
+        )
 
     nuclear_coordinator = hass.data.get(DOMAIN + "_nuclear", {}).get(entry.entry_id)
     if nuclear_coordinator is not None:
@@ -778,11 +826,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
             )
     async_add_entities(sensors)
 
-    # The sensor is registered before its first request; errors cannot prevent
-    # existing ENTSO-E sensors from being created.
-    if fingrid_coordinator is not None:
+    # Register the sensor before its first request so that
+    # Statnett errors cannot prevent other sensors from being created.
+    if frequency_coordinator is not None:
         entry.async_create_background_task(
             hass,
-            fingrid_coordinator.async_refresh(),
-            "Nordisk nätfrekvens initial refresh",
+            frequency_coordinator.async_refresh(),
+            "Statnett frequency initial refresh",
         )
