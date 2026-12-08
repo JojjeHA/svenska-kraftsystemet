@@ -49,7 +49,15 @@ def _parse_utc_timestamp(
 ) -> datetime:
     """Convert a Unix timestamp in milliseconds to UTC."""
 
-    if type(value) is not int or value <= 0:
+    if type(value) not in (int, float) or value <= 0:
+        raise StatnettAPIError(
+            f"Statnett response has invalid {field}"
+        )
+
+    if isinstance(value, float) and (
+        not math.isfinite(value)
+        or not value.is_integer()
+    ):
         raise StatnettAPIError(
             f"Statnett response has invalid {field}"
         )
