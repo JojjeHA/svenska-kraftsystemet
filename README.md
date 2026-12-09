@@ -10,9 +10,9 @@ An unofficial Home Assistant integration for Swedish electricity generation, con
 
 Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Urgent Market Messages (UMM)**, and public nuclear-production readings published by **Vattenfall** and **OKG**.
 
-**Latest stable release: [v0.1.19](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.19).**
+**Latest stable release: [v0.1.20](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.20).**
 
-**Upcoming v0.1.20:** Nordic grid frequency from Statnett, automatic configuration migration, 30-second polling, two-decimal display precision and no separate frequency API key.
+**New in v0.1.20:** Nordic grid frequency from Statnett, automatic configuration migration, 30-second polling, two-decimal suggested display precision and no separate frequency API key.
 
 > **Disclaimer:** Independent community project, not affiliated with or endorsed by Svenska kraftnät, Statnett, Nord Pool, ENTSO-E, Vattenfall, OKG, or Home Assistant. Published data can be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
 
@@ -66,6 +66,10 @@ Version v0.1.19 introduced improved sensor availability during temporary API int
 - No separate API key is required.
 - The published time series may contain repeated values. A recent timestamp does not guarantee a newly acquired physical measurement.
 - The integration does not provide a guaranteed real-time or operational-grade frequency feed.
+- Each installation makes approximately 2,880 frequency API requests per day during continuous operation.
+- Statnett's public API is used without authentication. Official request-rate limits have not been independently verified.
+- API availability, response formats and access conditions may change.
+- Statnett is explicitly identified as the frequency data source.
 
 ### Data-freshness diagnostics
 
@@ -116,6 +120,8 @@ Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E A
 ## Development and automated testing
 
 The repository includes an automated regression test suite executed through GitHub Actions on pushes and pull requests.
+
+Version v0.1.20 has been validated against 176 automated regression test cases, including Statnett timestamp compatibility and configuration migration.
 
 The suite covers:
 
