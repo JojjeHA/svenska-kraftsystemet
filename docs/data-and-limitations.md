@@ -155,7 +155,11 @@ The Statnett coordinator operates independently of ENTSO-E and other data source
 
 ### External API limitations
 
-The normal 30-second polling interval corresponds to approximately 2880 requests per day for each continuously running installation.
+The normal 30-second polling interval corresponds to approximately 2,880 requests per day for each continuously running installation.
+
+Statnett's public API is used without authentication. Official request-rate limits have not been independently verified.
+
+HTTP 429 responses are treated as temporary API failures. The integration does not currently implement explicit Retry-After header handling.
 
 The integration depends on the availability and continued accessibility of the external Statnett endpoint.
 
