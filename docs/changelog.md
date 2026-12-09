@@ -1,24 +1,9 @@
 
 # Version history
 
-### v0.1.20-beta.2 – Statnett timestamp compatibility fix
+### v0.1.20 – Statnett Nordic grid frequency
 
-Fix an API response validation issue discovered during practical testing of v0.1.20-beta.1.
-
-- Accept Statnett Unix timestamps represented as integral floating-point values.
-- Preserve support for integer timestamps.
-- Continue rejecting fractional, negative, non-finite and non-numeric timestamps.
-- Update simulated API responses to match the actual Statnett JSON format.
-- Extend automated regression tests for valid and invalid timestamp formats.
-- Preserve existing measurement validation, cache handling and polling behavior.
-
-No changes to configuration migration, entity identifiers, runtime dependencies or polling intervals.
-
-Existing v0.1.20-beta.1 installations can upgrade without additional configuration changes.
-
-### v0.1.20-beta.1 – Statnett Nordic grid frequency
-
-Replace Fingrid Open Data with Statnett as the Nordic grid-frequency source.
+Replace Fingrid Open Data with Statnett as the Nordic grid-frequency source, providing more frequent updates without requiring a separate API key.
 
 #### Statnett integration
 
@@ -31,6 +16,8 @@ Replace Fingrid Open Data with Statnett as the Nordic grid-frequency source.
 - Select the latest published frequency measurement rather than averaging the returned time series.
 - Retain the full source measurement precision with a suggested display precision of two decimals.
 - Validate response structure, timestamps, measurement interval, sample count and frequency value.
+- Support Unix timestamps represented as integers or integral floating-point values, matching the actual Statnett API response.
+- Reject fractional, negative, non-finite and non-numeric timestamps.
 
 #### Reliability and cache handling
 
@@ -62,13 +49,14 @@ Replace Fingrid Open Data with Statnett as the Nordic grid-frequency source.
 - Remove the obsolete Fingrid configuration options.
 - Automatically create the Nordic frequency sensor for installations that did not previously configure Fingrid.
 
-Existing frequency entities and their associated history are intended to be preserved.
+Existing frequency entity identity and historical data retention have been verified during practical beta testing.
 
 No additional runtime dependencies are introduced.
 
 #### Automated regression testing
 
 - Add Statnett API response validation tests.
+- Add regression tests for integer and floating-point timestamp compatibility.
 - Add frequency coordinator tests for measurement age, cache fallback and recovery.
 - Update frequency sensor availability and diagnostic attribute tests.
 - Verify two-decimal suggested display precision without rounding the underlying measurement.
@@ -78,7 +66,22 @@ No additional runtime dependencies are introduced.
 - Remove obsolete Fingrid-specific tests.
 - Preserve existing ENTSO-E regression test coverage.
 
-  All 164 automated regression tests passed in the GitHub Actions test environment.
+All 176 automated regression tests passed in the GitHub Actions test environment.
+
+#### Practical verification
+
+The Statnett integration has been tested in a running Home Assistant installation.
+
+Verified during beta testing:
+
+- Successful retrieval of published frequency measurements.
+- Consistent 30-second polling intervals.
+- Preservation of the existing frequency entity ID.
+- Preservation of historical frequency data.
+- Correct two-decimal presentation.
+- Retention of the original source measurement precision.
+- Correct measurement timestamps and data-age diagnostics.
+- Stable operation during overnight testing without reported integration errors or warnings.
 
 #### Documentation and dashboards
 
@@ -89,26 +92,32 @@ No additional runtime dependencies are introduced.
 - Preserve the existing dashboard layout and frequency entity reference.
 - Document configuration migration and rollback requirements.
 
-#### Beta limitations
+Existing manually configured dashboards are not automatically updated by HACS. Users may update their dashboard data-source labels from Fingrid to Statnett or use the updated dashboard YAML.
 
-- Existing entity identity and historical data retention must be verified in a running Home Assistant installation.
+#### Data sources and limitations
+
 - Published frequency values may repeat across consecutive source timestamps.
 - Recent source timestamps do not guarantee newly acquired physical measurements.
 - The integration does not provide a guaranteed real-time or operational-grade frequency feed.
-- Normal polling corresponds to approximately 2880 Statnett API requests per day per continuously running installation.
-- Statnett API usage conditions and permitted request rates require verification before stable release.
+- Normal polling corresponds to approximately 2,880 Statnett API requests per day per continuously running installation.
+- Statnett's public API is used without authentication.
+- Official request-rate limits have not been independently verified.
+- API availability, response formats and access conditions may change.
 - Cached measurements may influence historical graphs and long-term statistics.
 - The automated test environment uses Python 3.13 and Home Assistant 2025.11.3.
+- Recorder and long-term statistics behavior have not been comprehensively tested.
 
-#### Important rollback information
+#### Important upgrade and rollback information
 
 Version v0.1.20 introduces configuration entry version 2.
+
+Existing installations are migrated automatically without requiring additional configuration.
 
 Returning to v0.1.19 or earlier may require restoring a Home Assistant backup created before upgrading.
 
 Downloading an older integration version through HACS does not automatically reverse configuration migration.
 
-Create a full Home Assistant backup before installing this beta.
+Create a full Home Assistant backup before upgrading.
 ### v0.1.19 – Improved sensor availability and reliability
 
 Stable release of v0.1.19-beta.1.
