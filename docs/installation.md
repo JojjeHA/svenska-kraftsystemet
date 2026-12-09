@@ -71,6 +71,8 @@ Custom templates that reference Fingrid-specific attributes, such as `dataset_id
 
 The frequency sensor now reports `source: Statnett`.
 
+Existing manually configured dashboards are not automatically updated by HACS. Update the frequency data-source labels from Fingrid to Statnett or use the updated [grid dashboard YAML](grid-dashboard.yaml).
+
 If a custom display precision has previously been selected in Home Assistant, it may need to be adjusted manually to two decimals.
 
 No new runtime dependencies are required.
@@ -113,7 +115,7 @@ To install a published beta release through HACS:
 6. Restart Home Assistant.
 7. Verify sensor availability, reporting timestamps and integration logs.
 
-When testing v0.1.20, also verify:
+After upgrading to v0.1.20, also verify:
 
 - Existing ENTSO-E sensors remain operational.
 - The Nordic frequency sensor reports Statnett as its source.
