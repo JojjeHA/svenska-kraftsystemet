@@ -8,20 +8,20 @@ from unittest.mock import AsyncMock
 import pytest
 
 from custom_components.svenska_kraftsystemet import (
-    FingridFrequencyCoordinator,
     SwedishGridCoordinator,
+    sensor,
 )
-from custom_components.svenska_kraftsystemet import sensor
-from custom_components.svenska_kraftsystemet.fingrid import (
+from custom_components.svenska_kraftsystemet.statnett import (
     FrequencyReading,
+)
+from custom_components.svenska_kraftsystemet.statnett_coordinator import (
+    StatnettFrequencyCoordinator,
 )
 
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 MOMENT = NOW - timedelta(minutes=45)
 PREVIOUS = MOMENT - timedelta(minutes=15)
-
-
 @pytest.fixture
 def entry():
     return SimpleNamespace(entry_id="test-entry")
@@ -103,8 +103,6 @@ def grid_data():
         "national_flow_last_successful_update_utc": NOW.isoformat(),
         "errors": [],
     }
-
-
 @pytest.fixture
 def grid_environment(hass, entry, clock, grid_data):
     coordinator = SwedishGridCoordinator(
@@ -439,18 +437,17 @@ async def test_grid_sensor_unique_id_is_preserved(
 
     assert entity.unique_id == "test-entry_total_net"
 
-
 @pytest.fixture
 def frequency_environment(hass, entry, clock):
-    coordinator = FingridFrequencyCoordinator(
+    coordinator = StatnettFrequencyCoordinator(
         hass, AsyncMock()
     )
 
     reading = FrequencyReading(
-        value=49.987,
-        period_start_utc=NOW - timedelta(minutes=1),
+        value=49.9876,
+        period_start_utc=NOW,
         period_end_utc=NOW,
-        published_at_utc=NOW,
+        published_at_utc=None,
     )
 
     coordinator.last_successful_update_utc = NOW
@@ -469,20 +466,42 @@ async def test_frequency_sensor_value_and_attributes(
     coordinator, entity, reading = frequency_environment
 
     assert entity.available is True
-    assert entity.native_value == 49.987
+    assert entity.native_value == 49.9876
     assert entity.native_unit_of_measurement == "Hz"
     assert entity.unique_id == "test-entry_nordic_frequency"
+    assert entity.suggested_display_precision == 2
 
     attrs = entity.extra_state_attributes
 
-    assert attrs["source"] == "Fingrid Open Data"
-    assert attrs["dataset_id"] == 177
+    assert attrs["source"] == "Statnett"
+    assert "dataset_id" not in attrs
+    assert attrs["is_live"] is False
+    assert attrs["update_interval_seconds"] == 30
     assert attrs["using_cached_data"] is False
     assert attrs["cache_age_minutes"] == 0.0
     assert attrs["data_age_minutes"] == 0.0
+    assert attrs["data_age_seconds"] == 0.0
     assert attrs["data_time_utc"] == NOW.isoformat()
+    assert attrs["measurement_start_utc"] == NOW.isoformat()
     assert attrs["measurement_time_utc"] == NOW.isoformat()
-    assert attrs["published_at_utc"] == NOW.isoformat()
+    assert attrs["published_at_utc"] is None
+
+
+async def test_frequency_sensor_device_identity(
+    frequency_environment,
+):
+    coordinator, entity, reading = frequency_environment
+
+    device = entity.device_info
+
+    assert device["identifiers"] == {
+        (sensor.DOMAIN, "test-entry_fingrid")
+    }
+    assert device["name"] == "Nordisk nätfrekvens"
+    assert device["manufacturer"] == "Statnett"
+    assert device["model"] == "Nordic grid frequency"
+
+    assert entity.unique_id == "test-entry_nordic_frequency"
 
 
 async def test_frequency_sensor_cache_attributes(
@@ -494,18 +513,33 @@ async def test_frequency_sensor_cache_attributes(
     coordinator.using_cached_data = True
 
     assert entity.available is True
-    assert entity.native_value == 49.987
+    assert entity.native_value == 49.9876
 
     attrs = entity.extra_state_attributes
 
     assert attrs["using_cached_data"] is True
     assert attrs["cache_age_minutes"] == 2.0
     assert attrs["data_age_minutes"] == 2.0
+    assert attrs["data_age_seconds"] == 120.0
     assert attrs["data_time_utc"] == NOW.isoformat()
     assert (
         attrs["last_successful_update_utc"]
         == NOW.isoformat()
     )
+
+
+async def test_frequency_sensor_age_in_seconds(
+    frequency_environment, clock
+):
+    coordinator, entity, reading = frequency_environment
+
+    clock.now = NOW + timedelta(seconds=1.8)
+
+    attrs = entity.extra_state_attributes
+
+    assert entity.available is True
+    assert attrs["data_age_seconds"] == 1.8
+    assert attrs["data_age_minutes"] == 0.0
 
 
 @pytest.mark.parametrize(
@@ -553,5 +587,6 @@ async def test_frequency_sensor_without_reading(
 
     assert attrs["data_time_utc"] is None
     assert attrs["data_age_minutes"] is None
+    assert attrs["data_age_seconds"] is None
     assert attrs["cache_age_minutes"] is None
     assert attrs["last_successful_update_utc"] is None

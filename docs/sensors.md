@@ -157,46 +157,81 @@ Capacity normally updates weekly, with a persistent same-year backup, **not** th
 
 See the [installed-capacity dashboard](installed-capacity-dashboard.md).
 
-## Fingrid – Nordic frequency (optional)
+## Statnett – Nordic grid frequency (v0.1.20)
 
-**Nordisk nätfrekvens** from Fingrid dataset 177 uses independent 60-second polling and an optional Fingrid API key.
+**Nordisk nätfrekvens** is automatically included in all installations starting with v0.1.20.
+
+Frequency is retrieved from Statnett without a separate API key, using an independent coordinator with 30-second polling.
+
+The integration requests a three-minute time series from the public `Frequency/BySecond` endpoint and selects the latest published measurement.
+
+The sensor reports frequency in Hz, retaining the full source measurement precision with a suggested display precision of two decimal places.
+
+For example, a source measurement of 49.9876 Hz is displayed as 49.99 Hz without rounding the underlying sensor value.
 
 Its source timestamp is separate from Home Assistant's update time.
 
-The sensor reports frequency in Hz with a suggested display precision of three decimal places.
-
-### Improved availability in v0.1.19
-
-The last valid measurement may be retained during temporary API interruptions, subject to a maximum measurement age of five minutes.
+### Collection and availability
 
 | Setting | Value |
 |---|---|
-| Normal polling interval | 60 seconds |
+| Data source | Statnett |
+| API endpoint | Frequency/BySecond |
+| Normal polling interval | 30 seconds |
+| Requested lookback | Three minutes |
+| Request timeout | 15 seconds |
 | Maximum measurement age | Five minutes |
+| Suggested display precision | Two decimals |
 | Persistent measurement cache | No |
-| Cache fallback on authentication errors | No |
+| Separate API key | Not required |
+| Cache fallback on permanent API errors | No |
 | Cache fallback on temporary API errors | Yes, within the measurement age limit |
 
-The measurement age is calculated from the original measurement period end, not the most recent API request.
+The last valid measurement may be retained during temporary API interruptions, subject to a maximum measurement age of five minutes.
+
+The measurement age is calculated from the original source timestamp, not the most recent API request.
 
 Repeated retrieval of the same measurement does not extend its maximum permitted measurement age.
 
-Authentication errors and permanent API failures are not hidden by cached readings.
+Permanent API failures are not hidden by cached readings.
 
 Older or future measurements cannot replace a valid newer measurement.
 
-Additional Fingrid attributes include:
+The integration validates the time-series structure, timestamps, sample interval, sample count and latest frequency value.
 
-- `dataset_id`
-- `measurement_start_utc`
-- `measurement_time_utc`
-- `published_at_utc`
+### Frequency-specific attributes
 
-The sensor is not a live second-by-second measurement or a safety instrument.
+| Attribute | Description |
+|---|---|
+| `source` | Statnett |
+| `measurement_start_utc` | Timestamp of the selected measurement |
+| `measurement_time_utc` | Timestamp of the selected measurement |
+| `published_at_utc` | Not provided by the source; null |
+| `data_age_seconds` | Measurement age in seconds |
+| `update_interval_seconds` | Configured polling interval of 30 seconds |
+| `is_live` | False; guaranteed real-time measurement is not established |
+
+The published time series may contain repeated frequency values.
+
+A recent source timestamp does not guarantee that the value represents a newly acquired physical measurement.
+
+The sensor is not a continuous second-by-second measurement or a safety instrument.
+
+### Migration from Fingrid
+
+Existing frequency sensor unique IDs and device identifiers are retained.
+
+The obsolete Fingrid API key is removed automatically during configuration migration.
+
+The former Fingrid-specific `dataset_id` attribute is no longer provided.
+
+Existing templates that depend on Fingrid-specific attributes must be updated.
+
+See [installation and migration](installation.md).
 
 ## Data-freshness and cache diagnostics
 
-From v0.1.19, affected ENTSO-E and Fingrid sensors expose the following attributes:
+Affected ENTSO-E and Statnett sensors expose the following attributes:
 
 | Attribute | Description |
 |---|---|
@@ -243,17 +278,20 @@ The original measurement is now 75 minutes old and has been retained following a
 
 The reporting timestamp has not changed.
 
-### Example – retained Fingrid measurement
+### Example – retained Statnett measurement
 
 ```yaml
 data_time_utc: "2026-12-07T12:00:00+00:00"
+measurement_start_utc: "2026-12-07T12:00:00+00:00"
 measurement_time_utc: "2026-12-07T12:00:00+00:00"
+published_at_utc: null
 data_age_minutes: 2.0
+data_age_seconds: 120.0
 using_cached_data: true
 cache_age_minutes: 2.0
 last_successful_update_utc: "2026-12-07T12:00:00+00:00"
-source: Fingrid Open Data
-dataset_id: 177
+source: Statnett
+update_interval_seconds: 30
 is_live: false
 ```
 
@@ -307,7 +345,15 @@ See [reserve dashboard](strategic-reserve-dashboard.md).
 
 The v0.1.19 cache and availability improvements do not introduce new sensor entities or change existing sensor unique IDs.
 
-Existing dashboards and automations do not require entity ID changes for these improvements.
+Version v0.1.20 replaces Fingrid with Statnett as the Nordic grid-frequency source.
+
+Existing frequency sensor unique IDs and device identifiers are preserved.
+
+Installations that did not previously configure Fingrid receive the Nordic grid-frequency sensor automatically.
+
+Existing dashboards and automations referencing the frequency entity should continue to work without entity ID changes.
+
+Custom templates using Fingrid-specific attributes must be reviewed.
 
 The new diagnostic attributes are exposed through existing sensors.
 

@@ -88,29 +88,88 @@ The current production measurement and annual installed capacity are also from d
 
 See [sensor details](sensors.md) and [dashboard](installed-capacity-dashboard.md).
 
-## Fingrid – Nordic frequency
+## Statnett – Nordic grid frequency
 
-Optional Fingrid Open Data dataset 177 is polled every 60 seconds with a separate API key.
+Starting with v0.1.20, Nordic grid frequency is retrieved automatically from Statnett without a separate API key.
 
-It is not a live second-by-second measurement. Source time is distinct from fetch time.
+### Data collection
 
-From v0.1.19, the last valid frequency measurement may be retained during temporary API interruptions, including connection failures, timeouts, rate limiting and selected temporary HTTP errors.
+| Parameter | Value |
+|---|---|
+| API endpoint | Frequency/BySecond |
+| Polling interval | 30 seconds |
+| Requested lookback | Three minutes |
+| Expected time-series interval | One second |
+| Request timeout | 15 seconds |
+| Maximum measurement age | Five minutes |
+| Suggested display precision | Two decimals |
 
-The maximum permitted measurement age is five minutes, measured from the original measurement period end.
+The integration uses the following endpoint:
+
+`https://driftsdata.statnett.no/restapi/Frequency/BySecond`
+
+The latest published frequency value is selected from the returned time series. The integration does not calculate an average of the returned measurements.
+
+The full source measurement precision is retained. The suggested two-decimal display precision does not round the underlying sensor value.
+
+The integration validates:
+
+- Response structure and measurement timestamps.
+- Expected time-series interval of 1000 milliseconds.
+- Consistency between the measurement count and the reported time range.
+- Numeric and finite latest frequency value.
+- Latest frequency value within the validation bounds of 45–55 Hz.
+- Measurement age and chronological consistency.
+
+The frequency validation bounds are technical data-integrity checks, not operational safety limits.
+
+### Measurement freshness
+
+Source time is distinct from fetch time.
+
+The published time series may contain repeated frequency values across consecutive timestamps.
+
+A one-second time-series interval does not establish that the source acquires a new physical measurement every second.
+
+A recent source timestamp therefore does not guarantee a newly acquired physical measurement.
+
+The integration does not provide a guaranteed real-time or operational-grade frequency feed.
+
+The source does not provide a separate publication timestamp in the response used by the integration.
+
+### Cache fallback and error handling
+
+The last valid frequency measurement may be retained during temporary API interruptions, including connection failures, timeouts, rate limiting and selected temporary HTTP errors.
+
+The maximum permitted measurement age is five minutes, measured from the original source timestamp.
 
 - Cached readings retain their original measurement timestamp.
 - Repeated successful retrieval of the same measurement does not extend its maximum permitted measurement age.
 - Older or future measurements cannot replace a valid newer measurement.
-- Authentication errors and permanent API failures are not hidden by cached readings.
+- Permanent API failures are not hidden by cached readings.
 - Measurements outside the permitted age range are unavailable.
 
 Measurement age is checked during coordinator updates and sensor availability evaluation.
 
-The Fingrid coordinator operates independently of ENTSO-E and other data sources.
+The Statnett coordinator operates independently of ENTSO-E and other data sources.
+
+### External API limitations
+
+The normal 30-second polling interval corresponds to approximately 2,880 requests per day for each continuously running installation.
+
+Statnett's public API is used without authentication. Official request-rate limits have not been independently verified.
+
+HTTP 429 responses are treated as temporary API failures. The integration does not currently implement explicit Retry-After header handling.
+
+The integration depends on the availability and continued accessibility of the external Statnett endpoint.
+
+The endpoint structure, access requirements, rate limits and data availability may change.
+
+No guaranteed service availability or measurement latency is assumed.
 
 ## Data-freshness diagnostics
 
-From v0.1.19, affected ENTSO-E and Fingrid sensors expose the following diagnostic attributes:
+Affected ENTSO-E and Statnett sensors expose the following diagnostic attributes:
 
 | Attribute | Meaning |
 |---|---|
@@ -120,6 +179,14 @@ From v0.1.19, affected ENTSO-E and Fingrid sensors expose the following diagnost
 | `cache_age_minutes` | Time since the last successful verification during cache fallback |
 | `last_successful_update_utc` | Time when the snapshot was last successfully verified |
 
+The Statnett frequency sensor additionally exposes:
+
+| Attribute | Meaning |
+|---|---|
+| `data_age_seconds` | Age of the original frequency measurement in seconds |
+| `measurement_time_utc` | Original timestamp of the selected frequency measurement |
+| `update_interval_seconds` | Configured polling interval |
+| `published_at_utc` | Null because a separate publication timestamp is not provided |
 The original reporting timestamp is never renewed by cache fallback.
 
 A successfully retrieved measurement may still be delayed. Therefore, `using_cached_data: false` does not necessarily mean that the measurement is recent.
@@ -140,7 +207,9 @@ This can influence historical graphs, averages and long-term statistics.
 
 The integration does not interpolate missing measurements or reconstruct historical data.
 
-ENTSO-E and Fingrid measurement caches are held in memory and do not survive integration reloads or Home Assistant restarts.
+ENTSO-E and Statnett measurement caches are held in memory and do not survive integration reloads or Home Assistant restarts.
+
+The Statnett frequency sensor retains the full source measurement precision for Home Assistant history and statistics. The suggested two-decimal display precision affects presentation rather than the underlying measurement.
 
 The separate annual installed-capacity cache is persistent and follows its own reporting-year validity rules.
 
@@ -176,15 +245,31 @@ See [reactor generation](reactor-generation.md).
 
 ## Automated regression testing
 
-The v0.1.19 development introduces automated regression tests covering ENTSO-E caching, data collection, synchronized national flows, Fingrid response validation, Home Assistant coordinators and sensor availability.
+Automated regression testing was introduced in v0.1.19 and extended in v0.1.20 to cover the transition from Fingrid to Statnett.
 
-Tests verify cache expiration, measurement age limits, timestamp integrity, recovery after temporary failures and rejection of incomplete national flow snapshots.
+The test suite covers:
 
-The initial test suite contains 136 test cases and is executed through GitHub Actions.
+- ENTSO-E group caching and expiration.
+- ENTSO-E data collection and synchronized national flows.
+- Statnett response structure and frequency validation.
+- Temporary and permanent API error handling.
+- Measurement age limits and timestamp integrity.
+- Bounded frequency cache fallback and recovery.
+- Independent operation of ENTSO-E and Statnett coordinators.
+- Sensor calculations, availability and diagnostic attributes.
+- Preservation of existing frequency sensor and device identifiers.
+- Configuration migration and removal of obsolete Fingrid credentials.
+- Preservation of ENTSO-E credentials and unrelated configuration settings.
 
-Tests use simulated API responses without external API credentials.
+Tests are executed through GitHub Actions and use simulated API responses without external API credentials.
+
+The automated test environment uses Python 3.13 and Home Assistant 2025.11.3.
+
+Compatibility with newer supported Home Assistant versions requires additional verification.
 
 Automated tests do not guarantee external API availability, complete source coverage or correct behavior under every real-world operating condition.
+
+The effects of cache fallback on Home Assistant Recorder history and long-term statistics are not currently covered by automated regression tests.
 
 ## Operational safety
 

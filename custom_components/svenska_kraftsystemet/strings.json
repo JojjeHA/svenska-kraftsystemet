@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Svenska kraftsystemet",
-        "description": "Ange din personliga ENTSO-E API-nyckel. Den sparas i Home Assistant och publiceras inte på GitHub.",
+        "description": "Ange din personliga ENTSO-E API-nyckel. Den sparas i Home Assistant och publiceras inte på GitHub. Nordisk nätfrekvens hämtas automatiskt från Statnett utan separat API-nyckel.",
         "data": {
           "api_key": "ENTSO-E API-nyckel"
         }
@@ -14,17 +14,6 @@
     },
     "abort": {
       "already_configured": "Svenska kraftsystemet är redan konfigurerat."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Fingrid – nätfrekvens",
-        "description": "Ange din Fingrid API-nyckel om du vill förbereda stöd för nordisk nätfrekvens. Lämna fältet tomt för att behålla en redan sparad nyckel. Frekvenssensorn aktiveras först i en kommande version.",
-        "data": {
-          "fingrid_api_key": "Fingrid API-nyckel (valfri)"
-        }
-      }
     }
   }
 }

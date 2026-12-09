@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Swedish Power System",
-        "description": "Enter your ENTSO-E API token.",
+        "description": "Enter your ENTSO-E API token. Nordic grid frequency is retrieved automatically from Statnett without a separate API key.",
         "data": {
           "api_key": "ENTSO-E API token"
         }
@@ -14,17 +14,6 @@
     },
     "abort": {
       "already_configured": "Already configured."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Fingrid – grid frequency",
-        "description": "Enter an optional Fingrid API key to prepare Nordic grid frequency support. Leave this field blank to retain any saved key. The frequency sensor will be enabled in a future version.",
-        "data": {
-          "fingrid_api_key": "Fingrid API key (optional)"
-        }
-      }
     }
   }
 }
