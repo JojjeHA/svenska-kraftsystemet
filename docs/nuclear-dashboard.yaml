@@ -113,16 +113,18 @@ custom_fields:
         const statusEntity = getEntity(r.slug, 'driftstatus');
         const status = statusEntity?.state || '';
         const attrs = statusEntity?.attributes || {};
-        const isOutage = status.toLowerCase().includes('avbrott');
-        const planned = status.toLowerCase().includes('planerat avbrott') && !status.toLowerCase().includes('oplanerat');
-        const unplanned = status.toLowerCase().includes('oplanerat avbrott');
-        // UMM colours describe the type of published outage, not observed output.
-        const capacityUnknown = available === null || reportedPct === null;
-        const severity = unplanned ? 'unplanned' : planned ? 'planned' : capacityUnknown ? 'unknown' : 'reported';
-        const color = severity === 'unplanned' ? '#c62842'
-          : severity === 'planned' ? '#b66b07'
-          : severity === 'reported' ? '#16805e' : '#607897';
-        const stateLabel = isOutage ? status : capacityUnknown ? 'Ingen aktuell kapacitetsuppgift' : 'Rapporterad tillgänglighet';
+        const valid = !['', 'unknown', 'unavailable', 'Okänd'].includes(status);
+        const generator = valid && attrs.availability_source === 'ENTSO-E A80';
+        const isOutage = valid && (status.toLowerCase().includes('avbrott') ||
+          generator || available !== null);
+        const stopped = available === 0;
+        const warning = generator || status.includes('Motstridiga') ||
+          status.includes('avbrott') || (reportedPct !== null && reportedPct < 100);
+        const clear = status === 'Ingen rapporterad driftbegränsning' && !attrs.partial_data;
+        const color = stopped ? '#c62842' : warning ? '#b66b07'
+          : clear ? '#16805e' : '#607897';
+        const stateLabel = !valid ? 'Driftinformation saknas'
+          : stopped ? 'Rapporterat driftstopp' : status;
         const ends = isOutage ? localTime(attrs.event_end) : '';
         const reason = isOutage ? (attrs.reason || '') : '';
         const link = isOutage && typeof attrs.message_url === 'string' && attrs.message_url.startsWith('https://umm.nordpoolgroup.com/') ? attrs.message_url : '';
@@ -130,14 +132,22 @@ custom_fields:
         const production = `<div class="np-reading">${clickable(actualId,'np-actual',`<strong>${fmt(actual)}</strong><span>MW faktisk produktion</span>`, 'Visa uppmätt produktion och historik')}${clickable(actualId,'np-percent',`<em>${actualPct === null ? '—' : actualPct.toLocaleString('sv-SE', {maximumFractionDigits:1}) + ' %'}</em>`, 'Visa produktionen bakom beräknad procent')}</div>
           <div class="np-bar np-click" ${actualId ? `data-np-entity="${safe(actualId)}" role="button" tabindex="0" title="Visa produktionshistorik"` : ''}><div style="width:${fill}%;background:${actual === null ? '#607897' : '#2874b9'}"></div></div>
           <div class="np-smallnote">${actual === null ? 'Produktionsvärde saknas' : safe(actualSource) + (measuredAt ? ' · Mätt ' + safe(measuredAt) : '')}</div>`;
-        const capacity = isOutage ? `<div class="np-minor np-unavailable">${clickable(unavailableId,'np-capacity-link',`Otillgänglig effekt (UMM) <strong>${fmt(unavailable)} MW</strong>`, 'Visa otillgänglig effekt och historik')}</div>` : '';
-        const outage = isOutage ? `<div class="np-info">${safe(reason || 'Driftmeddelande publicerat')}
-            ${ends ? `<div class="np-end">Beräknat slut: ${safe(ends)}</div>` : ''}
+        const capacity = valid && available !== null
+          ? `<div class="np-minor">${clickable(entityId(r.slug,'tillganglig_effekt'),'np-capacity-link',`Tillgänglig effekt <strong>${fmt(available)} MW</strong>`, 'Visa tillgänglig effekt')}</div>` +
+            (unavailable === null ? '' : `<div class="np-minor np-unavailable">${clickable(unavailableId,'np-capacity-link',`Otillgänglig effekt <strong>${fmt(unavailable)} MW</strong>`, 'Visa otillgänglig effekt')}</div>`)
+          : '';
+        const generatorInfo = valid && Array.isArray(attrs.generator_reports)
+          ? attrs.generator_reports.map(g => `<div>${safe(g.name)} · ${fmt(number(g.available_mw))} MW tillgängligt</div>`).join('') : '';
+        const outage = isOutage ? `<div class="np-info">${safe(attrs.availability_source || 'Nord Pool UMM')}
+            ${attrs.partial_data ? ' · Ofullständigt underlag' : ''}
+            ${generatorInfo}
+            ${reason ? `<div>${safe(reason)}</div>` : ''}
+            ${ends ? `<div class="np-end">Rapportperiodens slut ${safe(ends)}</div>` : ''}
             ${link ? `<a class="np-link" href="${safe(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()">Öppna Nord Pool-meddelande ↗</a>` : ''}
           </div>` : '';
         return `<div class="np-reactor${statusClass}" style="--np-accent:${color}">
           <div class="np-top">${clickable(actualId,'np-name',safe(r.name),'Visa reaktorns uppmätta produktion')}<span class="np-dot" style="background:${color}"></span></div>
-          <div class="np-subline">${clickable(statusEntity?.entity_id,'np-status',`<span style="color:${color}">${safe(stateLabel)}</span>`, 'Visa driftstatus och UMM-attribut')}${clickable(installedId,'np-installed',`<strong>${fmt(installed)} MW installerat</strong>`, 'Visa installerad effekt och historik')}</div>
+          <div class="np-subline">${clickable(statusEntity?.entity_id,'np-status',`<span style="color:${color}">${safe(stateLabel)}</span>`, 'Visa driftstatus och källor')}${clickable(installedId,'np-installed',`<strong>${fmt(installed)} MW installerat</strong>`, 'Visa installerad effekt och historik')}</div>
           ${production}
           ${capacity}
           ${outage}
@@ -189,13 +199,13 @@ custom_fields:
           .np-foot{font-size:10px;line-height:1.5;color:#365982;border-top:1px solid #ffffff91;padding-top:10px;margin-top:15px}
           @media(max-width:480px){.np-wrap{padding:13px}.np-heading{font-size:21px}.np-total strong{font-size:29px}}
         </style>
-        <div class="np-header"><div><div class="np-kicker">Svenska kraftsystemet</div><div class="np-heading">Svensk kärnkraft ⚡</div></div><div class="np-source">Vattenfall · OKG · Nord Pool UMM</div></div>
+        <div class="np-header"><div><div class="np-kicker">Svenska kraftsystemet</div><div class="np-heading">Svensk kärnkraft ⚡</div></div><div class="np-source">Vattenfall · OKG · Nord Pool · ENTSO-E</div></div>
         <div class="np-total">${clickable(states['sensor.svensk_karnkraft_aktuell_produktion_totalt']?.entity_id || states['sensor.svensk_karnkraft_svensk_karnkraft_aktuell_produktion_totalt']?.entity_id || '', 'np-total-link', `<strong>${fmt(generationTotal)} MW</strong><span>faktisk produktion totalt</span>`, 'Visa total uppmätt kärnkraftsproduktion')}</div>
         <div class="np-sub">${generationPct === null ? "Samtliga sex produktionsvärden krävs för totalsumman" : generationPct.toLocaleString("sv-SE", {maximumFractionDigits:1}) + " % av " + fmt(total) + " MW installerad effekt"}</div>
         <div class="np-sub">Sex reaktorer · uppmätt produktion och rapporterad driftinformation</div>
         ${section('Forsmark',0,3)}
         ${section('Ringhals',3,5)}
         ${section('Oskarshamn',5,6)}
-        <div class="np-foot">Faktisk produktion kommer från Vattenfall och OKG. Installerad effekt kommer från publicerade referensvärden eller Nord Pool UMM. Otillgänglig effekt och driftmeddelanden hämtas från Nord Pool UMM. Saknad mätning visas som — (0 MW visas som 0). Tider visas i svensk tid.</div>
+        <div class="np-foot">Faktisk produktion kommer från Vattenfall och OKG. Installerad effekt kommer från publicerade referensvärden eller Nord Pool UMM. Driftinformation hämtas från Nord Pool UMM och ENTSO-E. Uteblivna rapporter garanterar inte full tillgänglighet. Saknad mätning visas som — (0 MW visas som 0). Tider visas i svensk tid.</div>
       </div>`;
     ]]]
