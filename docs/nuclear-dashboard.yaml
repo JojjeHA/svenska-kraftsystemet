@@ -7,7 +7,7 @@ tap_action:
   action: none
 hold_action:
   action: none
-triggers_update: all
+update_timer: 60000
 styles:
   card:
     - padding: 0
@@ -77,6 +77,28 @@ custom_fields:
         const d = new Date(v);
         return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('sv-SE', {timeZone:'Europe/Stockholm', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
       };
+      const now = Date.now();
+      const translations = new Map([
+        ['Delayed startup after yearly maintenance.', 'Försenad återstart efter årets revision.'],
+        ['Planned actions are taking longer than expected.', 'De planerade åtgärderna tar längre tid än väntat.']
+      ]);
+      const translated = text => translations.get(text) || text || '';
+      const endInfo = (value, label) => {
+        const ms = typeof value === 'string' ? Date.parse(value) : NaN;
+        if (!Number.isFinite(ms)) return '';
+        const date = new Date(ms);
+        const zone = {timeZone:'Europe/Stockholm'};
+        const day = date.toLocaleDateString('sv-SE', {...zone,day:'numeric',month:'long',year:'numeric'});
+        const time = date.toLocaleTimeString('sv-SE', {...zone,hour:'2-digit',minute:'2-digit'});
+        const mins = Math.ceil((ms - now) / 60000);
+        const days = Math.floor(mins / 1440);
+        const hours = Math.floor(mins % 1440 / 60);
+        const left = days > 0 ? days + ' dygn ' + hours + ' tim'
+          : hours > 0 ? hours + ' tim ' + mins % 60 + ' min' : mins + ' min';
+        return `<div class="np-end"><strong>${safe(label)}</strong>
+          <div>${safe(day)} kl. ${safe(time)}</div>
+          <div class="np-left">${mins > 0 ? 'Cirka ' + left + ' kvar' : 'Tiden har passerat · inväntar ny driftinformation'}</div></div>`;
+      };
       const reactors = [
         {slug:'forsmark_1',name:'Forsmark 1',station:'Forsmark'},
         {slug:'forsmark_2',name:'Forsmark 2',station:'Forsmark'},
@@ -115,7 +137,7 @@ custom_fields:
         const attrs = statusEntity?.attributes || {};
         const valid = !['', 'unknown', 'unavailable', 'Okänd'].includes(status);
         const generator = valid && attrs.availability_source === 'ENTSO-E A80';
-        const isOutage = valid && (status.toLowerCase().includes('avbrott') ||
+        const isOutage = valid && (status === 'Rapporterat driftstopp' || status.toLowerCase().includes('avbrott') ||
           generator || available !== null);
         const stopped = available === 0;
         const warning = generator || status.includes('Motstridiga') ||
@@ -124,9 +146,13 @@ custom_fields:
         const color = stopped ? '#c62842' : warning ? '#b66b07'
           : clear ? '#16805e' : '#607897';
         const stateLabel = !valid ? 'Driftinformation saknas'
-          : stopped ? 'Rapporterat driftstopp' : status;
-        const ends = isOutage ? localTime(attrs.event_end) : '';
-        const reason = isOutage ? (attrs.reason || '') : '';
+          : stopped && !status.toLowerCase().includes('avbrott') ? 'Rapporterat driftstopp' : status;
+        const poolReport = String(attrs.availability_source || '').includes('Nord Pool');
+        const endLabel = !poolReport ? 'Rapportperiodens slut'
+          : stopped ? 'Beräknat slut på avbrottet' : 'Beräknat slut på begränsningen';
+        const ends = isOutage && !generator ? endInfo(attrs.event_end, endLabel) : '';
+        const reason = translated(attrs.reason);
+        const remarks = translated(attrs.remarks);
         const link = isOutage && typeof attrs.message_url === 'string' && attrs.message_url.startsWith('https://umm.nordpoolgroup.com/') ? attrs.message_url : '';
         const statusClass = isOutage ? ' np-outage' : '';
         const production = `<div class="np-reading">${clickable(actualId,'np-actual',`<strong>${fmt(actual)}</strong><span>MW faktisk produktion</span>`, 'Visa uppmätt produktion och historik')}${clickable(actualId,'np-percent',`<em>${actualPct === null ? '—' : actualPct.toLocaleString('sv-SE', {maximumFractionDigits:1}) + ' %'}</em>`, 'Visa produktionen bakom beräknad procent')}</div>
@@ -137,12 +163,13 @@ custom_fields:
             (unavailable === null ? '' : `<div class="np-minor np-unavailable">${clickable(unavailableId,'np-capacity-link',`Otillgänglig effekt <strong>${fmt(unavailable)} MW</strong>`, 'Visa otillgänglig effekt')}</div>`)
           : '';
         const generatorInfo = valid && Array.isArray(attrs.generator_reports)
-          ? attrs.generator_reports.map(g => `<div>${safe(g.name)} · ${fmt(number(g.available_mw))} MW tillgängligt</div>`).join('') : '';
+          ? attrs.generator_reports.map(g => `<div>${safe(g.name)} · ${fmt(number(g.available_mw))} MW tillgängligt${endInfo(g.event_end, 'Generatorns rapportperiod slutar')}</div>`).join('') : '';
         const outage = isOutage ? `<div class="np-info">${safe(attrs.availability_source || 'Nord Pool UMM')}
             ${attrs.partial_data ? ' · Ofullständigt underlag' : ''}
             ${generatorInfo}
             ${reason ? `<div>${safe(reason)}</div>` : ''}
-            ${ends ? `<div class="np-end">Rapportperiodens slut ${safe(ends)}</div>` : ''}
+            ${remarks && remarks !== reason ? `<div>${safe(remarks)}</div>` : ''}
+            ${ends}
             ${link ? `<a class="np-link" href="${safe(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()">Öppna Nord Pool-meddelande ↗</a>` : ''}
           </div>` : '';
         return `<div class="np-reactor${statusClass}" style="--np-accent:${color}">
@@ -194,7 +221,8 @@ custom_fields:
           .np-minor strong{color:#1e3d65;font-weight:750}
           .np-unavailable{margin-top:11px;padding-top:8px;border-top:1px solid #c8d9ee}
           .np-info{border-top:1px solid #c8d9ee;margin-top:10px;padding-top:8px;font-size:11px;line-height:1.45;color:#254567}
-          .np-end{color:#80500b;font-weight:700;margin-top:5px}
+          .np-end{color:#68420a;background:#fff5df;border-left:3px solid #c58617;border-radius:6px;margin:8px 0;padding:7px 10px;font-size:12px;line-height:1.45}
+          .np-left{font-size:11px;font-variant-numeric:tabular-nums}
           .np-link{display:inline-block;color:#075caa;text-decoration:underline;text-underline-offset:2px;margin-top:5px;font-weight:700;cursor:pointer;pointer-events:auto;position:relative;z-index:2;touch-action:manipulation}
           .np-foot{font-size:10px;line-height:1.5;color:#365982;border-top:1px solid #ffffff91;padding-top:10px;margin-top:15px}
           @media(max-width:480px){.np-wrap{padding:13px}.np-heading{font-size:21px}.np-total strong{font-size:29px}}
@@ -206,6 +234,6 @@ custom_fields:
         ${section('Forsmark',0,3)}
         ${section('Ringhals',3,5)}
         ${section('Oskarshamn',5,6)}
-        <div class="np-foot">Faktisk produktion kommer från Vattenfall och OKG. Installerad effekt kommer från publicerade referensvärden eller Nord Pool UMM. Driftinformation hämtas från Nord Pool UMM och ENTSO-E. Uteblivna rapporter garanterar inte full tillgänglighet. Saknad mätning visas som — (0 MW visas som 0). Tider visas i svensk tid.</div>
+        <div class="np-foot">Faktisk produktion kommer från Vattenfall och OKG. Installerad effekt kommer från publicerade referensvärden eller Nord Pool UMM. Driftinformation hämtas från Nord Pool UMM och ENTSO-E. Uteblivna rapporter garanterar inte full tillgänglighet. Saknad mätning visas som — (0 MW visas som 0). Tider visas i svensk tid. Angivna sluttider kan ändras.</div>
       </div>`;
     ]]]
