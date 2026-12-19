@@ -479,7 +479,7 @@ class NordicFrequencySensor(
 
 
 class NuclearReactorSensor(CoordinatorEntity[NuclearCoordinator], SensorEntity):
-    """A single reported UMM value for a Swedish reactor."""
+    """A single reported capacity or status value for a Swedish reactor."""
 
     _attr_has_entity_name = True
 
@@ -506,7 +506,8 @@ class NuclearReactorSensor(CoordinatorEntity[NuclearCoordinator], SensorEntity):
     def native_value(self):
         d = (self.coordinator.data or {}).get("reactors", {}).get(self._reactor, {})
         if self._field == "availability_pct":
-            available, installed = d.get("available_mw"), d.get("installed_mw")
+            available = d.get("available_mw")
+            installed = d.get("reported_nominal_mw", d.get("installed_mw"))
             if available is None or not installed:
                 return None
             return round(100 * available / installed, 1)
@@ -522,7 +523,19 @@ class NuclearReactorSensor(CoordinatorEntity[NuclearCoordinator], SensorEntity):
     def extra_state_attributes(self):
         d = (self.coordinator.data or {}).get("reactors", {}).get(self._reactor, {})
         return {
-            "source": "Nord Pool UMM", "measured_generation": False,
+            "source": (("Nord Pool UMM" if d.get("installed_source") else
+                        "Kraftproducentens publicerade referensvärde")
+                       if self._field == "installed_mw" else d.get("availability_source")),
+            "measured_generation": False,
+            "availability_source": d.get("availability_source"),
+            "partial_data": d.get("partial", True),
+            "entsoe_status": d.get("entsoe_status"),
+            "entsoe_checked_utc": (self.coordinator.data or {}).get("entsoe_checked_utc"),
+            "entsoe_errors": (self.coordinator.data or {}).get("entsoe_errors", {}),
+            "generator_reports": d.get("generator_reports", []),
+            "reported_nominal_mw": d.get("reported_nominal_mw"),
+            "document_id": d.get("document_id"),
+            "business_type": d.get("business_type"),
             "note": "Reported capacity, not actual generation",
             "event_start": d.get("event_start"),
             "event_end": d.get("event_end"),

@@ -15,6 +15,7 @@ from .installed_capacity import InstalledCapacityClient
 from .installed_capacity_coordinator import InstalledCapacityCoordinator
 from .nordpool import NordPoolRSSClient
 from .nuclear import NuclearCoordinator
+from .nuclear_availability import NuclearAvailabilityClient
 from .reactor_generation import ReactorGenerationCoordinator
 from .statnett import StatnettClient
 from .statnett_coordinator import StatnettFrequencyCoordinator
@@ -107,7 +108,8 @@ async def async_setup_entry(
     )[entry.entry_id] = frequency_coordinator
 
     nuclear_coordinator = NuclearCoordinator(
-        hass, entry, NordPoolRSSClient(session)
+        hass, entry, NordPoolRSSClient(session),
+        NuclearAvailabilityClient(session, entry.data[CONF_API_KEY]),
     )
     await nuclear_coordinator.async_restore()
 
@@ -170,7 +172,7 @@ async def async_setup_entry(
     entry.async_create_background_task(
         hass,
         nuclear_coordinator.async_refresh(),
-        "Nord Pool initial refresh",
+        "Nuclear availability initial refresh",
     )
 
     entry.async_create_background_task(
