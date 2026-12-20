@@ -1,10 +1,11 @@
-"""Nord Pool UMM-derived information for Sweden's six operating nuclear units.
+"""Nord Pool UMM and ENTSO-E information for Sweden's six operating nuclear units.
 
 Availability in UMMs is NOT measured generation. Missing or truncated UMMs
 must not be interpreted as full reactor output or full availability.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -14,6 +15,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import DOMAIN
+from .nuclear_availability import NuclearAvailabilityClient, Snapshot
 from .nordpool import NordPoolRSSClient, NordPoolRSSException
 
 _LOGGER = logging.getLogger(__name__)
@@ -100,12 +102,14 @@ def _installed(unit):
 class NuclearCoordinator(DataUpdateCoordinator):
     """Independent UMM polling and persisted, sourced installed capacities."""
 
-    def __init__(self, hass, entry, client: NordPoolRSSClient):
+    def __init__(self, hass, entry, client: NordPoolRSSClient,
+                 availability: NuclearAvailabilityClient | None = None):
         super().__init__(
-            hass, logger=_LOGGER, name="Svensk kärnkraft (Nord Pool)",
+            hass, logger=_LOGGER, name="Svensk kärnkraft (Nord Pool och ENTSO-E)",
             update_interval=NORDPOOL_UPDATE_INTERVAL,
         )
         self.client = client
+        self.availability = availability
         self._store = Store(hass, 1, f"{DOMAIN}_nuclear_capacity_{entry.entry_id}")
         self._capacities = {}  # reactor -> {mw, published_utc, message_id}
 
@@ -136,6 +140,38 @@ class NuclearCoordinator(DataUpdateCoordinator):
         }
 
     async def _async_update_data(self):
+        if self.availability is None:
+            return await self._nord_pool()
+
+        async def poll_nord_pool():
+            try:
+                return await self._nord_pool()
+            except UpdateFailed:
+                return None
+
+        pool, report = await asyncio.gather(
+            poll_nord_pool(), self.availability.async_fetch()
+        )
+        snapshot = pool if pool is not None else self._empty_snapshot()
+        for key, record in self._capacities.items():
+            snapshot["reactors"][key].update(
+                installed_mw=record["mw"], installed_source=record["message_id"]
+            )
+        merge_availability(snapshot, report)
+        # Recheck known transitions earlier than the regular 30-minute poll.
+        now = datetime.now(timezone.utc)
+        boundaries = [report.next_change_utc]
+        boundaries.extend(
+            datetime.fromisoformat(row["event_end"])
+            for row in snapshot["reactors"].values() if row.get("event_end")
+        )
+        self.update_interval = min(
+            [NORDPOOL_UPDATE_INTERVAL]
+            + [max(t - now, timedelta(seconds=30)) for t in boundaries if t]
+        )
+        return snapshot
+
+    async def _nord_pool(self):
         try:
             feed = await self.client.fetch_messages()
         except NordPoolRSSException as err:
@@ -154,6 +190,7 @@ class NuclearCoordinator(DataUpdateCoordinator):
                 revisions[message.message_id] = message
 
         current = {}
+        incomplete = set()
         changed = False
         for message in revisions.values():
             published = _publication(message)
@@ -177,9 +214,13 @@ class NuclearCoordinator(DataUpdateCoordinator):
                 if feed.possibly_truncated or (message.status or "").casefold() != "active":
                     continue
                 start, end = _event_time(unit.start_text), _event_time(unit.stop_text)
-                if start is None or end is None or not start <= now < end:
+                if start is None or end is None or end <= start:
+                    incomplete.add(key)
+                    continue
+                if not start <= now < end:
                     continue
                 if unit.available_mw is None or capacity is None:
+                    incomplete.add(key)
                     continue
                 candidate = (published or datetime.min.replace(tzinfo=timezone.utc), message, unit, start, end)
                 if key not in current or candidate[0] > current[key][0]:
@@ -207,6 +248,74 @@ class NuclearCoordinator(DataUpdateCoordinator):
             for record in snapshot["reactors"].values():
                 record["status"] = "Ofullständigt underlag"
 
+        for key in incomplete:
+            snapshot["reactors"][key]["incomplete_umm"] = True
+
         if changed:
             await self._store.async_save(self._capacities)
         return snapshot
+
+
+def merge_availability(snapshot: dict, report: Snapshot) -> None:
+    """Combine independent reports without inferring capacity from silence."""
+    snapshot["entsoe_checked_utc"] = report.as_of_utc.isoformat()
+    snapshot["entsoe_errors"] = dict(report.errors)
+    for key, row in snapshot["reactors"].items():
+        result = report.reactors[key]
+        pool_mw = row["available_mw"]
+        partial = (snapshot["feed_truncated"] is not False
+                   or bool(row.get("incomplete_umm")) or bool(report.errors))
+        row["partial"] = partial
+        row["availability_source"] = "Nord Pool UMM" if pool_mw is not None else None
+        row["entsoe_status"] = result.status
+        generators = [n for n in result.notices if n.document_type == "A80"]
+        row["generator_reports"] = [
+            {"id": n.generator_id, "name": n.generator_name,
+             "available_mw": n.available_mw, "nominal_mw": n.nominal_mw,
+             "event_end": n.end_utc.isoformat(), "reason": n.reason,
+             "document_id": n.document_id, "revision": n.revision}
+            for n in generators
+        ]
+        mw = result.available_mw
+        if result.status == "conflict" or (
+            pool_mw is not None and mw is not None and pool_mw != mw
+        ):
+            row.update(status="Motstridiga kapacitetsuppgifter", available_mw=None,
+                       unavailable_mw=None, availability_source="ENTSO-E / Nord Pool UMM"
+                       if pool_mw is not None else "ENTSO-E A77",
+                       event_start=None, event_end=None, reason=None, remarks=None,
+                       message_url=None, revision=None, published_utc=None)
+            continue
+        if pool_mw is not None:
+            if mw is not None:
+                row["availability_source"] = "Nord Pool UMM / ENTSO-E A77"
+            continue
+
+        if mw is not None:
+            notice = max((n for n in result.notices if n.document_type == "A77"),
+                         key=lambda n: n.published_utc)
+            row.update(
+                available_mw=mw, availability_source="ENTSO-E A77",
+                unavailable_mw=notice.nominal_mw - mw if notice.nominal_mw else None,
+                reported_nominal_mw=notice.nominal_mw,
+                status="Rapporterat driftstopp" if mw == 0 else "Rapporterad tillgänglighet",
+            )
+        elif generators:
+            notice = max(generators, key=lambda n: n.published_utc)
+            label = "Generatorrapport"
+            if len(generators) == 1 and notice.available_mw == 0:
+                label = f"{notice.generator_name} otillgänglig"
+            row.update(status=label, availability_source="ENTSO-E A80")
+        else:
+            if partial:
+                row["status"] = "Driftinformation saknas" if (
+                    snapshot["feed_truncated"] is None and len(report.errors) == 2
+                ) else "Ofullständigt underlag"
+            else:
+                row.update(status="Ingen rapporterad driftbegränsning",
+                           availability_source="Nord Pool UMM / ENTSO-E")
+            continue
+        row.update(event_start=notice.start_utc.isoformat(),
+                   event_end=notice.end_utc.isoformat(), reason=notice.reason,
+                   revision=notice.revision, published_utc=notice.published_utc.isoformat(),
+                   document_id=notice.document_id, business_type=notice.business_type)

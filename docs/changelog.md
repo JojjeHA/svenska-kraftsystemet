@@ -1,5 +1,46 @@
-
 # Version history
+
+### v0.1.21 – Nuclear availability and outage reporting
+
+Combine Nord Pool UMM notices with ENTSO-E reports for all six operating Swedish nuclear reactors. Measured generation from Vattenfall and OKG remains independent of reported availability.
+
+#### ENTSO-E integration
+
+- Reuse the existing ENTSO-E API key to retrieve production unit (A77) and generator (A80) reports for SE3.
+- Match reports to reactors using production unit EIC codes.
+- Apply the latest revision of each document and exclude cancelled and withdrawn reports.
+- Follow changes in available capacity within a report and recheck upcoming changes before the regular 30-minute update when possible.
+
+#### Availability and data quality
+
+- Keep generator reports separate from reactor capacity to avoid double counting overlapping outages.
+- Leave reactor capacity unknown when only a generator report is available.
+- Flag conflicting reactor capacity values and withhold the disputed MW figures.
+- Retain valid reports from one source when another source fails and flag incomplete coverage.
+- Show “Ingen rapporterad driftbegränsning” only when the checks are complete and no active restriction was found. This status does not establish full availability.
+
+#### Sensors and dashboard
+
+- Preserve existing sensor unique IDs and device identifiers.
+- Add source information, generator details and ENTSO-E diagnostics to reactor sensor attributes.
+- Update the Swedish nuclear dashboard to distinguish reported outages, generator restrictions, conflicting reports and missing data.
+
+#### Nuclear dashboard
+
+- Show the estimated end of a Nord Pool outage or restriction in Swedish local time. For ENTSO-E reports, label the end of the reported interval and show generator end times separately.
+- Refresh the countdown every minute without increasing API polling. If the reported time passes before the next update, show that the card is waiting for new information.
+- Preserve the planned or unplanned outage label when the reactor has 0 MW available.
+- Display the reason and additional remarks when available. Translate two known maintenance messages into Swedish and keep other messages in their original language.
+- Keep the direct link to the Nord Pool notice when available.
+
+**Dashboard upgrade**
+
+Replace the existing card YAML manually with [nuclear-dashboard.yaml](nuclear-dashboard.yaml). The countdown requires a version of `custom:button-card` that supports `update_timer`. The timer shows when the reported interval ends. Actual production may resume earlier or later.
+
+#### Automated regression testing
+
+- Add 27 tests covering report parsing, revisions, overlapping outages, source failures and sensor behaviour.
+- Expand the regression suite from 176 to 203 tests.
 
 ### v0.1.20 – Statnett Nordic grid frequency
 

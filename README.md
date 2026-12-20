@@ -10,11 +10,14 @@ An unofficial Home Assistant integration for Swedish electricity generation, con
 
 Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Urgent Market Messages (UMM)**, and public nuclear-production readings published by **Vattenfall** and **OKG**.
 
-**Latest stable release: [v0.1.20](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.20).**
+**Stable release** · [v0.1.21](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.21)
 
-**New in v0.1.20:** Nordic grid frequency from Statnett, automatic configuration migration, 30-second polling, two-decimal suggested display precision and no separate frequency API key.
+**New in v0.1.21** · Combined Nord Pool and ENTSO-E availability reports for all six Swedish reactors. The updated nuclear card shows outage details and a countdown to the reported end time.
 
-> **Disclaimer:** Independent community project, not affiliated with or endorsed by Svenska kraftnät, Statnett, Nord Pool, ENTSO-E, Vattenfall, OKG, or Home Assistant. Published data can be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
+**Upgrading an existing dashboard?** [Replace the card YAML manually](#nuclear-dashboard) to display the countdown. Updating the integration preserves your dashboard configuration.
+
+> **Disclaimer**
+> This independent community project has no affiliation with or endorsement from Svenska kraftnät, Statnett, Nord Pool, ENTSO-E, Vattenfall, OKG or Home Assistant. Published data may be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
 
 ## Features
 
@@ -22,13 +25,13 @@ Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Ur
 - National and bidding-zone electricity consumption; international physical imports, exports and net flows
 - ENTSO-E collection every **15 minutes**, with selective retries, completeness checks, independent reporting timestamps and bounded group caches
 - **Since v0.1.19:** Independently synchronized national import, export and net-flow snapshots, without additional ENTSO-E API requests
-- **New in v0.1.20:** Automatic Nordic grid frequency from Statnett, independently polled every **30 seconds**, without a separate API key
+- Automatic Nordic grid frequency from Statnett, polled independently every **30 seconds** without a separate API key
 - Latest published frequency measurement with two-decimal suggested display precision, original measurement timestamp and data-age diagnostics in seconds
 - Bounded frequency cache fallback during temporary API interruptions, with a maximum measurement age of five minutes
 - Automatic migration from Fingrid to Statnett, preserving existing frequency sensor and device identifiers
-- **Nord Pool UMM nuclear monitoring (no additional API key):** Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3
-- **31 nuclear UMM sensors:** five per reactor (installed MW, available MW, unavailable MW, availability %, outage status), plus total installed capacity
-- UMM information such as event period, planned/unplanned classification, reason, remarks, publication time, message revision and link
+- Nuclear monitoring for Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3, with combined [availability reports](#nuclear-availability)
+- **31 nuclear capacity and status sensors** covering installed MW, available MW, unavailable MW, availability percentage and operating status for each reactor, plus total installed capacity
+- Outage details including event dates, reasons, remarks and links to the original Nord Pool messages when available
 - **Since v0.1.16: 10 measured-generation sensors** — six individual reactors and four totals (Forsmark, Ringhals, Oskarshamn and Sweden)
 - Measured reactor output from **Vattenfall** (Forsmark and Ringhals) and **OKG** (Oskarshamn), polled separately every **5 minutes** with measurement timestamps and source information
 - Stale readings rejected; incomplete totals are unavailable. An actual reading of **0 MW is preserved as zero**
@@ -37,13 +40,53 @@ Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Ur
 - **Since v0.1.18:** Five ENTSO-E 14.1.B sensors for reported installed capacity (four production groups and national total), and four indicative utilization percentage sensors. Reported units are not necessarily the complete national installed capacity; smaller units can be absent. Annual capacity data is independently collected, normally weekly, and cached across restarts for the same reporting year.
 - Optional coordinated, frosted-blue, clickable `custom:button-card` dashboards for [Sweden's electricity system](docs/grid-dashboard.md), [nuclear generation](docs/nuclear-dashboard.md), [the strategic reserve](docs/strategic-reserve-dashboard.md) and [installed-capacity utilization](docs/installed-capacity-dashboard.md)
 
-**Important:** *Measured production* is **not** the same as Nord Pool *available capacity* or *installed capacity*. The ENTSO-E 14.1.B installed-capacity dataset is a separate, potentially incomplete published unit inventory, distinct from the six-reactor UMM/reference capacities. A missing UMM does not establish 100% availability. A reactor can produce 0 MW even while the available capacity is unknown.
+## Nuclear availability
+
+**Available in v0.1.21.** The integration checks Nord Pool UMM and ENTSO-E reports every 30 minutes and can check sooner at a known change in a report. It reuses your ENTSO-E token and preserves existing entity IDs.
+
+| Reading | What it tells you |
+| --- | --- |
+| Measured generation (MW) | The latest measured output from Vattenfall or OKG. A reading of 0 MW is valid. A dash in the card means the reading is missing or stale. |
+| Installed capacity (MW) | The reactor’s reference capacity from a validated Nord Pool notice or the producer’s published figure. |
+| Available capacity (MW) | The capacity reported for the reactor by Nord Pool or ENTSO-E A77. A generator report alone cannot establish this value. |
+| Generator reports | ENTSO-E A80 describes individual generators. The integration keeps these figures separate to avoid counting the same outage twice. |
+
+For example, if the reactor reports 0 MW available and one of its generators also reports 0 MW, the reactor still has 0 MW available. Once the reactor report expires, a remaining generator report leaves the reactor’s available capacity unknown.
+
+### Reading the Swedish status labels
+
+| Status on the card | Meaning |
+| --- | --- |
+| Ingen rapporterad driftbegränsning | The checks found no active restriction. Available MW can still be unknown. |
+| Planerat avbrott / Oplanerat avbrott | Nord Pool classifies the outage as planned or unplanned. Check the MW values to see how much capacity is affected. |
+| Rapporterat driftstopp | Reported available capacity is 0 MW. Measured output has its own source and timestamp. |
+| Motstridiga kapacitetsuppgifter | The reported reactor capacities disagree. The integration withholds the disputed values. |
+| Ofullständigt underlag / Driftinformation saknas | Some or all information is missing. A valid report from another source can still appear with an incomplete-data warning. |
+
+Open **Developer Tools → States** and select a reactor’s **Driftstatus** sensor. Check `availability_source`, `partial_data`, `entsoe_status`, `entsoe_errors` and `generator_reports`. The timestamps `last_fetch_utc` and `entsoe_checked_utc` refer to Nord Pool and ENTSO-E respectively. A shared source label indicates agreement on available MW. The event details can still come from Nord Pool alone.
+
+The separate ENTSO-E 14.1.B installed-capacity dataset covers a potentially incomplete inventory of generating units. It is independent of these six reactor reference capacities.
+
+## Nuclear dashboard
+
+The optional [nuclear dashboard](docs/nuclear-dashboard.md) uses [custom:button-card](https://github.com/custom-cards/button-card). Updating the integration leaves existing dashboard YAML unchanged.
+
+1. Install **v0.1.21** and restart Home Assistant. Use a version of `custom:button-card` that supports `update_timer`.
+2. Open [nuclear-dashboard.yaml](docs/nuclear-dashboard.yaml) and select **Copy raw file**.
+3. In Home Assistant, open **Edit dashboard**. Add a **Manual** card or edit the existing nuclear card. Save a copy of any local changes before replacing the YAML.
+4. Paste the complete YAML and save. If a reading is missing, compare your entity IDs with the IDs in the card.
+
+When a report includes an end time, the card displays it in Swedish local time and updates the countdown every minute. This refresh only affects the display. The card does not request new API data every minute.
+
+**What does the countdown mean?** For a Nord Pool outage, it counts down to the estimated end of the outage or restriction. For ENTSO-E data alone, it marks the end of the reported interval. Individual generators can have different end times. The schedule can change. If the time passes before the next update, the card indicates that it is waiting for new information. Check measured generation to see whether output has resumed.
+
+The card shows the reason, additional remarks and a link to the original Nord Pool notice when available. It translates two known messages about delayed maintenance into Swedish and preserves other source text.
 
 ## Data availability and reliability
 
 Version v0.1.19 introduced improved sensor availability during temporary API interruptions and asynchronous reporting, while preserving existing data-integrity safeguards. Version v0.1.20 retains these safeguards and introduces Statnett as the Nordic grid-frequency source.
 
-### ENTSO-E
+### ENTSO-E generation, consumption and cross-border flows
 
 - Independent caches for production, consumption, individual border pairs and synchronized national flows.
 - Temporary cache fallback for less than 60 minutes after the last successful verification.
@@ -97,7 +140,7 @@ Cache expiration is evaluated during data updates. ENTSO-E and Statnett measurem
 2. Install **Svenska kraftsystemet**, restart Home Assistant, and add the integration under **Settings → Devices & services**.
 3. Enter an **ENTSO-E Transparency Platform API token**.
 4. Starting with v0.1.20, Nordic grid frequency is included automatically through Statnett without a separate API key.
-5. The Nord Pool UMM and measured nuclear-generation sensors are included automatically; neither source needs an additional key.
+5. Nuclear monitoring and measured generation are included automatically. The integration uses the same ENTSO-E token for A77 and A80 reports.
 6. When upgrading to v0.1.20, the obsolete Fingrid API key is removed automatically from the active integration configuration. The ENTSO-E API token and unrelated settings are preserved. Existing frequency sensor and device identifiers are retained.
 
 Back up Home Assistant before upgrading.
@@ -111,7 +154,7 @@ Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E A
 - [Measured reactor generation: sources, attributes and limitations](docs/reactor-generation.md)
 - [Nord Pool nuclear monitoring: capacity, outages and entities](docs/nuclear.md)
 - [Swedish electricity system dashboard – production, power balance, flows and Nordic frequency](docs/grid-dashboard.md)
-- [Nuclear dashboard – actual production and UMM information (complete YAML)](docs/nuclear-dashboard.md)
+- [Nuclear dashboard setup](docs/nuclear-dashboard.md) · [Complete card YAML](docs/nuclear-dashboard.yaml)
 - [Strategic reserve dashboard – Karlshamn G2 (experimental)](docs/strategic-reserve-dashboard.md)
 - [Installed-capacity utilization dashboard – v0.1.18](docs/installed-capacity-dashboard.md)
 - [Data reliability, freshness and limitations](docs/data-and-limitations.md)
@@ -121,12 +164,13 @@ Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E A
 
 The repository includes an automated regression test suite executed through GitHub Actions on pushes and pull requests.
 
-Version v0.1.20 has been validated against 176 automated regression test cases, including Statnett timestamp compatibility and configuration migration.
+The v0.1.21 suite contains **203 automated tests**, up from 176 in v0.1.20. The 27 additional tests cover ENTSO-E outage reports and how the integration combines them with Nord Pool data.
 
-The suite covers:
+The suite covers the following areas.
 
 - ENTSO-E group caching and expiration
 - ENTSO-E data collection and synchronized national flows
+- Nuclear availability, report revisions, overlapping outages, incomplete responses and conflicting capacity figures
 - Statnett response validation and API error handling
 - Frequency measurement age, cache fallback and recovery
 - Independent Home Assistant data coordinators
@@ -137,7 +181,7 @@ Tests use simulated API responses and do not require external API credentials.
 
 The current automated test environment uses Python 3.13 and Home Assistant 2025.11.3. Compatibility with newer supported Home Assistant versions requires additional verification.
 
-To run the tests locally:
+Run the suite locally with these commands.
 
 ```bash
 python -m pip install -r requirements-test.txt
