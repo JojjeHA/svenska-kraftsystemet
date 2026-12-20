@@ -1,21 +1,6 @@
 # Version history
 
-### Unreleased
-
-#### Nuclear dashboard
-
-- Show the estimated end of a Nord Pool outage or restriction in Swedish local time. For ENTSO-E reports, label the end of the reported interval and show generator end times separately.
-- Refresh the countdown every minute without increasing API polling. If the reported time passes before the next update, show that the card is waiting for new information.
-- Preserve the planned or unplanned outage label when the reactor has 0 MW available.
-- Display the reason and additional remarks when available. Translate two known maintenance messages into Swedish and keep other messages in their original language.
-- Keep the direct link to the Nord Pool notice when available.
-
-**For beta testers**
-The countdown was added after v0.1.21-beta.1 was published. Replace the existing card YAML with [nuclear-dashboard.yaml](nuclear-dashboard.yaml) from this branch. The card requires `custom:button-card` with `update_timer` support. No integration upgrade beyond the beta is needed.
-
-The countdown ends at the reported time. A reactor may resume production earlier or later.
-
-### v0.1.21-beta.1 – Nuclear availability and outage reporting
+### v0.1.21 – Nuclear availability and outage reporting
 
 Combine Nord Pool UMM notices with ENTSO-E reports for all six operating Swedish nuclear reactors. Measured generation from Vattenfall and OKG remains independent of reported availability.
 
@@ -40,7 +25,17 @@ Combine Nord Pool UMM notices with ENTSO-E reports for all six operating Swedish
 - Add source information, generator details and ENTSO-E diagnostics to reactor sensor attributes.
 - Update the Swedish nuclear dashboard to distinguish reported outages, generator restrictions, conflicting reports and missing data.
 
-To use the updated card after installing the beta, replace the existing card YAML with [nuclear-dashboard.yaml](nuclear-dashboard.yaml). Existing dashboards are not updated automatically.
+#### Nuclear dashboard
+
+- Show the estimated end of a Nord Pool outage or restriction in Swedish local time. For ENTSO-E reports, label the end of the reported interval and show generator end times separately.
+- Refresh the countdown every minute without increasing API polling. If the reported time passes before the next update, show that the card is waiting for new information.
+- Preserve the planned or unplanned outage label when the reactor has 0 MW available.
+- Display the reason and additional remarks when available. Translate two known maintenance messages into Swedish and keep other messages in their original language.
+- Keep the direct link to the Nord Pool notice when available.
+
+**Dashboard upgrade**
+
+Replace the existing card YAML manually with [nuclear-dashboard.yaml](nuclear-dashboard.yaml). The countdown requires a version of `custom:button-card` that supports `update_timer`. The timer shows when the reported interval ends. Actual production may resume earlier or later.
 
 #### Automated regression testing
 
