@@ -10,11 +10,11 @@ An unofficial Home Assistant integration for Swedish electricity generation, con
 
 Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Urgent Market Messages (UMM)**, and public nuclear-production readings published by **Vattenfall** and **OKG**.
 
-**Stable release** · [v0.1.20](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.20)
+**Stable release** · [v0.1.21](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.21)
 
-**Beta release** · [v0.1.21-beta.1](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.21-beta.1) combines Nord Pool and ENTSO-E reports for Sweden’s six operating nuclear reactors.
+**New in v0.1.21** · Combined Nord Pool and ENTSO-E availability reports for all six Swedish reactors. The updated nuclear card shows outage details and a countdown to the reported end time.
 
-**Testing the countdown?** Install the beta and use the [updated nuclear card](docs/nuclear-dashboard.yaml) from this branch. The countdown was added after the beta was published. [See setup instructions](#nuclear-dashboard).
+**Upgrading an existing dashboard?** [Replace the card YAML manually](#nuclear-dashboard) to display the countdown. Updating the integration preserves your dashboard configuration.
 
 > **Disclaimer**
 > This independent community project has no affiliation with or endorsement from Svenska kraftnät, Statnett, Nord Pool, ENTSO-E, Vattenfall, OKG or Home Assistant. Published data may be delayed, revised, incomplete or missing. Do not use it for safety-critical or operational decisions.
@@ -29,7 +29,7 @@ Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Ur
 - Latest published frequency measurement with two-decimal suggested display precision, original measurement timestamp and data-age diagnostics in seconds
 - Bounded frequency cache fallback during temporary API interruptions, with a maximum measurement age of five minutes
 - Automatic migration from Fingrid to Statnett, preserving existing frequency sensor and device identifiers
-- Nuclear monitoring for Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3, with combined [availability reports in the beta](#nuclear-availability)
+- Nuclear monitoring for Forsmark 1–3, Ringhals 3–4 and Oskarshamn 3, with combined [availability reports](#nuclear-availability)
 - **31 nuclear capacity and status sensors** covering installed MW, available MW, unavailable MW, availability percentage and operating status for each reactor, plus total installed capacity
 - Outage details including event dates, reasons, remarks and links to the original Nord Pool messages when available
 - **Since v0.1.16: 10 measured-generation sensors** — six individual reactors and four totals (Forsmark, Ringhals, Oskarshamn and Sweden)
@@ -42,7 +42,7 @@ Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Ur
 
 ## Nuclear availability
 
-**Available in v0.1.21-beta.1.** The integration checks Nord Pool UMM and ENTSO-E reports every 30 minutes and can check sooner at a known change in a report. It reuses your ENTSO-E token and preserves existing entity IDs.
+**Available in v0.1.21.** The integration checks Nord Pool UMM and ENTSO-E reports every 30 minutes and can check sooner at a known change in a report. It reuses your ENTSO-E token and preserves existing entity IDs.
 
 | Reading | What it tells you |
 | --- | --- |
@@ -71,8 +71,8 @@ The separate ENTSO-E 14.1.B installed-capacity dataset covers a potentially inco
 
 The optional [nuclear dashboard](docs/nuclear-dashboard.md) uses [custom:button-card](https://github.com/custom-cards/button-card). Updating the integration leaves existing dashboard YAML unchanged.
 
-1. Install **v0.1.21-beta.1** and restart Home Assistant. Use a version of `custom:button-card` that supports `update_timer`.
-2. Open [nuclear-dashboard.yaml](docs/nuclear-dashboard.yaml) on this branch and select **Copy raw file**. The beta tag contains the earlier card.
+1. Install **v0.1.21** and restart Home Assistant. Use a version of `custom:button-card` that supports `update_timer`.
+2. Open [nuclear-dashboard.yaml](docs/nuclear-dashboard.yaml) and select **Copy raw file**.
 3. In Home Assistant, open **Edit dashboard**. Add a **Manual** card or edit the existing nuclear card. Save a copy of any local changes before replacing the YAML.
 4. Paste the complete YAML and save. If a reading is missing, compare your entity IDs with the IDs in the card.
 
@@ -140,7 +140,7 @@ Cache expiration is evaluated during data updates. ENTSO-E and Statnett measurem
 2. Install **Svenska kraftsystemet**, restart Home Assistant, and add the integration under **Settings → Devices & services**.
 3. Enter an **ENTSO-E Transparency Platform API token**.
 4. Starting with v0.1.20, Nordic grid frequency is included automatically through Statnett without a separate API key.
-5. Nuclear monitoring and measured generation are included automatically. The beta uses the same ENTSO-E token for A77 and A80 reports.
+5. Nuclear monitoring and measured generation are included automatically. The integration uses the same ENTSO-E token for A77 and A80 reports.
 6. When upgrading to v0.1.20, the obsolete Fingrid API key is removed automatically from the active integration configuration. The ENTSO-E API token and unrelated settings are preserved. Existing frequency sensor and device identifiers are retained.
 
 Back up Home Assistant before upgrading.
@@ -164,7 +164,7 @@ Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E A
 
 The repository includes an automated regression test suite executed through GitHub Actions on pushes and pull requests.
 
-The v0.1.21-beta.1 suite contains **203 automated tests**, up from 176 in v0.1.20. The 27 additional tests cover ENTSO-E outage reports and how the integration combines them with Nord Pool data.
+The v0.1.21 suite contains **203 automated tests**, up from 176 in v0.1.20. The 27 additional tests cover ENTSO-E outage reports and how the integration combines them with Nord Pool data.
 
 The suite covers the following areas.
 
