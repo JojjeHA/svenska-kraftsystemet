@@ -10,9 +10,9 @@ An unofficial Home Assistant integration for Swedish electricity generation, con
 
 Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Urgent Market Messages (UMM)**, and public nuclear-production readings published by **Vattenfall** and **OKG**.
 
-**Stable release** · [v0.1.21](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.21)
+**Stable release** · [v0.1.22](https://github.com/JojjeHA/svenska-kraftsystemet/releases/tag/v0.1.22)
 
-**New in v0.1.21** · Combined Nord Pool and ENTSO-E availability reports for all six Swedish reactors. The updated nuclear card shows outage details and a countdown to the reported end time.
+**Fixed in v0.1.22** · The daily installed capacity check at 00:01 local time now runs on the Home Assistant event loop. This fixes a thread safety error that could prevent the check from running. No configuration changes are required.
 
 **Upgrading an existing dashboard?** [Replace the card YAML manually](#nuclear-dashboard) to display the countdown. Updating the integration preserves your dashboard configuration.
 
@@ -42,7 +42,7 @@ Data sources are **ENTSO-E Transparency Platform**, **Statnett**, **Nord Pool Ur
 
 ## Nuclear availability
 
-**Available in v0.1.21.** The integration checks Nord Pool UMM and ENTSO-E reports every 30 minutes and can check sooner at a known change in a report. It reuses your ENTSO-E token and preserves existing entity IDs.
+**Available since v0.1.21.** The integration checks Nord Pool UMM and ENTSO-E reports every 30 minutes and can check sooner at a known change in a report. It reuses your ENTSO-E token and preserves existing entity IDs.
 
 | Reading | What it tells you |
 | --- | --- |
@@ -71,7 +71,7 @@ The separate ENTSO-E 14.1.B installed-capacity dataset covers a potentially inco
 
 The optional [nuclear dashboard](docs/nuclear-dashboard.md) uses [custom:button-card](https://github.com/custom-cards/button-card). Updating the integration leaves existing dashboard YAML unchanged.
 
-1. Install **v0.1.21** and restart Home Assistant. Use a version of `custom:button-card` that supports `update_timer`.
+1. Install **v0.1.22** or later and restart Home Assistant. Use a version of `custom:button-card` that supports `update_timer`.
 2. Open [nuclear-dashboard.yaml](docs/nuclear-dashboard.yaml) and select **Copy raw file**.
 3. In Home Assistant, open **Edit dashboard**. Add a **Manual** card or edit the existing nuclear card. Save a copy of any local changes before replacing the YAML.
 4. Paste the complete YAML and save. If a reading is missing, compare your entity IDs with the IDs in the card.
@@ -164,7 +164,7 @@ Requires **Home Assistant 2026.11.0 or newer**, internet access and an ENTSO-E A
 
 The repository includes an automated regression test suite executed through GitHub Actions on pushes and pull requests.
 
-The v0.1.21 suite contains **203 automated tests**, up from 176 in v0.1.20. The 27 additional tests cover ENTSO-E outage reports and how the integration combines them with Nord Pool data.
+The v0.1.21 suite included **203 automated tests**, up from 176 in v0.1.20. The 27 additional tests cover ENTSO-E outage reports and how the integration combines them with Nord Pool data.
 
 The suite covers the following areas.
 
