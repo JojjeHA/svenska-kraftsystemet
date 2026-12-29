@@ -1,5 +1,17 @@
 # Version history
 
+### v0.1.22 – Thread safety fix for the daily installed capacity check
+
+The integration checks for a new reporting year every day at 00:01 local time. Home Assistant could block this check because the scheduled callback called `hass.async_create_task` from a worker thread.
+
+- The scheduled callback now awaits `capacity_coordinator.async_request_refresh()` directly on the Home Assistant event loop.
+- This resolves the thread safety `RuntimeError` and the associated warning that `DataUpdateCoordinator.async_request_refresh` was never awaited.
+- The check still runs at 00:01 local time. Polling intervals, cache handling and entity IDs are unchanged.
+
+No configuration or dashboard changes are required for this fix.
+
+Thanks to the community member who reported the issue and provided detailed logs.
+
 ### v0.1.21 – Nuclear availability and outage reporting
 
 Combine Nord Pool UMM notices with ENTSO-E reports for all six operating Swedish nuclear reactors. Measured generation from Vattenfall and OKG remains independent of reported availability.
