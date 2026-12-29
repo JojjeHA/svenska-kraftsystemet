@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -152,16 +153,19 @@ async def async_setup_entry(
     # Check every local midnight, not only on the seven-day polling schedule.
     # Within the same year, the coordinator returns its recent verified cache
     # without contacting ENTSO-E. The unsubscribe is removed on entry unload.
-    entry.async_on_unload(async_track_time_change(
-        hass,
-        lambda _now: hass.async_create_task(
-            capacity_coordinator.async_request_refresh(),
-            "Svenska kraftsystemet capacity year check",
-        ),
-        hour=0,
-        minute=1,
-        second=0,
-    ))
+    async def _async_check_capacity_year(_now: datetime) -> None:
+        """Request the daily capacity check on the Home Assistant event loop."""
+        await capacity_coordinator.async_request_refresh()
+
+    entry.async_on_unload(
+        async_track_time_change(
+            hass,
+            _async_check_capacity_year,
+            hour=0,
+            minute=1,
+            second=0,
+        )
+    )
 
     entry.async_create_background_task(
         hass,
